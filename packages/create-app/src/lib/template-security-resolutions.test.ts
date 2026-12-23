@@ -11,7 +11,7 @@ const repositoryRoot = path.resolve(packageRoot, '../..')
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'package.json'), 'utf8')) as {
   resolutions: Record<string, string>
 }
-const securityPackages = ['cron-parser@npm:5.7.0', 'node-forge', 'sharp']
+const securityPackages = ['cron-parser', 'node-forge', 'sharp']
 
 for (const preset of ['classic', 'empty', 'crm', 'wms']) {
   test(`${preset} scaffold retains the applicable monorepo security pins`, () => {
