@@ -578,6 +578,7 @@
   "wms.backend.inventory.import.errors.apply": "Import nie powiódł się.",
   "wms.backend.inventory.import.errors.csvFileRequired": "Plik CSV jest wymagany.",
   "wms.backend.inventory.import.errors.file": "Najpierw wybierz plik CSV.",
+  "wms.backend.inventory.import.errors.fileTooLarge": "Plik CSV jest za duży.",
   "wms.backend.inventory.import.errors.jobNotFound": "Nie znaleziono zadania importu.",
   "wms.backend.inventory.import.errors.scope": "Wybierz zakres organizacji przed importem.",
   "wms.backend.inventory.import.errors.validate": "Walidacja nie powiodła się.",

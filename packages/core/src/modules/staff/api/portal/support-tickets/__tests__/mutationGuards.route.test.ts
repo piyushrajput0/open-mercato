@@ -66,6 +66,10 @@ jest.mock('../../../../lib/support/supportActivity', () => ({
   emitSupportAttachmentActivity: (...args: unknown[]) => mockEmitAttachmentActivity(...args),
 }))
 
+import {
+  isMultipartUploadLimitError,
+  parseMultipartFormDataWithinUploadLimit,
+} from '@open-mercato/core/modules/attachments/lib/upload-limits'
 import { POST as createTicket } from '../route'
 import { POST as replyOnTicket } from '../[id]/messages/route'
 import { POST as uploadAttachment } from '../[id]/attachments/route'
@@ -110,7 +114,8 @@ beforeEach(() => {
   mockLoadOwnedTicket.mockResolvedValue({ task: { id: TASK_ID } })
   mockResolveCustomerDisplay.mockResolvedValue({ displayName: 'Acme', kind: 'company' })
   mockLoadPortalAttachmentsApi.mockResolvedValue({
-    isMultipartRequestWithinUploadLimit: () => true,
+    isMultipartUploadLimitError,
+    parseMultipartFormDataWithinUploadLimit,
     isScopedAttachmentUploadError: () => false,
   })
 })
@@ -210,6 +215,39 @@ describe('portal support ticket attachment upload', () => {
       }),
     )
     expect(mockUpload.mock.calls[0][0].buffer.length).toBe(5)
+  })
+
+  it('stops reading a chunked body without a length once it passes the upload limit', async () => {
+    const chunk = new Uint8Array(1024 * 1024)
+    const totalChunks = 60
+    let sentChunks = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sentChunks === totalChunks) return controller.close()
+        sentChunks += 1
+        controller.enqueue(chunk)
+      },
+    })
+    const response = await uploadAttachment(new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data; boundary=unit' },
+      body,
+      duplex: 'half',
+    } as RequestInit))
+    expect(response.status).toBe(413)
+    expect(sentChunks).toBeLessThan(35)
+    expect(mockRunRouteMutationGuards).not.toHaveBeenCalled()
+    expect(mockUpload).not.toHaveBeenCalled()
+  })
+
+  it('refuses a declared length above the upload limit', async () => {
+    const response = await uploadAttachment(new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data; boundary=unit', 'content-length': String(60 * 1024 * 1024) },
+      body: 'x',
+    }))
+    expect(response.status).toBe(413)
+    expect(mockUpload).not.toHaveBeenCalled()
   })
 
   it('announces the customer upload to open backoffice screens once it is stored', async () => {

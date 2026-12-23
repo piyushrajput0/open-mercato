@@ -69,4 +69,40 @@ describe('POST /api/forms/[id]/theme-logo structural tenant scope (#2825)', () =
       tenantId,
     })
   })
+
+  it('stops reading a chunked body without a length once it passes the upload limit', async () => {
+    mockBuildFormsRouteContext.mockResolvedValueOnce({
+      ctx: {
+        container: { resolve: jest.fn(() => ({ findOne: mockFindOne })), hasRegistration: () => true },
+        auth: { sub: 'user-1', tenantId, orgId, isSuperAdmin: false },
+      },
+      organizationId: orgId,
+      tenantId,
+      translate: (_k: string, f?: string) => f ?? _k,
+    })
+    mockFindOne.mockResolvedValueOnce({ id: formId })
+    const chunk = new Uint8Array(1024 * 1024)
+    const totalChunks = 60
+    let sentChunks = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sentChunks === totalChunks) return controller.close()
+        sentChunks += 1
+        controller.enqueue(chunk)
+      },
+    })
+
+    const { POST } = await import('../route')
+    const req = new Request(`http://localhost/api/forms/${formId}/theme-logo`, {
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data; boundary=unit' },
+      body,
+      duplex: 'half',
+    } as RequestInit) as NextRequest
+    const response = await POST(req, { params: { id: formId } })
+
+    expect(response.status).toBe(413)
+    await expect(response.json()).resolves.toEqual({ error: 'forms.errors.file_too_large' })
+    expect(sentChunks).toBeLessThan(35)
+  })
 })

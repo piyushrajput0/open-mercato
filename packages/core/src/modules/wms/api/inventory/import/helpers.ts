@@ -12,6 +12,7 @@ import { readJsonSafe } from '@open-mercato/shared/lib/http/readJsonSafe'
 import { runRouteMutationGuards } from '@open-mercato/shared/lib/crud/route-mutation-guard'
 import { runCustomRouteAfterInterceptors } from '@open-mercato/shared/lib/crud/custom-route-interceptor'
 import { createLogger } from '@open-mercato/shared/lib/logger'
+import { WebhookBodyTooLargeError, readBoundedRequestBytes } from '@open-mercato/shared/lib/webhooks'
 import { InventoryImportMappingError, parseInventoryImportCsv } from '../../../lib/inventoryImportCsv'
 import { applyInventoryImport, validateInventoryImport } from '../../../lib/inventoryImportService'
 import { enqueueInventoryImport, getInventoryImportJob } from '../../../lib/inventoryImportJobs'
@@ -21,6 +22,13 @@ import {
 } from '../../../data/validators'
 
 const logger = createLogger('wms')
+
+const MAX_MULTIPART_IMPORT_BYTES = 26 * 1024 * 1024
+
+async function readImportFormData(request: Request, contentType: string): Promise<FormData> {
+  const body = await readBoundedRequestBytes(request, { maxBytes: MAX_MULTIPART_IMPORT_BYTES })
+  return new Response(new Uint8Array(body), { headers: { 'content-type': contentType } }).formData()
+}
 
 const inventoryImportApplyRequestSchema = inventoryImportApplySchema.extend({
   rows: inventoryImportApplySchema.shape.rows.superRefine((rows, context) => {
@@ -124,7 +132,7 @@ async function parseValidatePayload(request: Request): Promise<z.infer<typeof in
   const { translate } = await resolveTranslations()
   const contentType = request.headers.get('content-type') ?? ''
   if (contentType.includes('multipart/form-data')) {
-    const formData = await request.formData()
+    const formData = await readImportFormData(request, contentType)
     const organizationId = String(formData.get('organizationId') ?? '').trim()
     const tenantId = String(formData.get('tenantId') ?? '').trim()
     const importBatchIdRaw = String(formData.get('importBatchId') ?? '').trim()
@@ -240,6 +248,12 @@ export async function executeWmsInventoryImportRoute(options: ImportRouteOptions
   } catch (error) {
     if (isCrudHttpError(error)) {
       return NextResponse.json(error.body, { status: error.status })
+    }
+    if (error instanceof WebhookBodyTooLargeError) {
+      return NextResponse.json(
+        { error: translate('wms.backend.inventory.import.errors.fileTooLarge', 'The CSV file is too large.') },
+        { status: 413 },
+      )
     }
     if (error instanceof InventoryImportMappingError) {
       return NextResponse.json(

@@ -96,6 +96,31 @@ describe('WMS inventory import validate route duplicate headers', () => {
     expect(mockValidateInventoryImport).not.toHaveBeenCalled()
   })
 
+  it('stops reading a chunked upload without a length once it passes the upload limit', async () => {
+    const chunk = new Uint8Array(1024 * 1024)
+    const totalChunks = 60
+    let sentChunks = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sentChunks === totalChunks) return controller.close()
+        sentChunks += 1
+        controller.enqueue(chunk)
+      },
+    })
+
+    const response = await POST(new Request('https://example.test/api/wms/inventory/import/validate', {
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data; boundary=unit' },
+      body,
+      duplex: 'half',
+    } as RequestInit))
+
+    expect(response.status).toBe(413)
+    await expect(response.json()).resolves.toEqual({ error: 'The CSV file is too large.' })
+    expect(sentChunks).toBeLessThan(35)
+    expect(mockValidateInventoryImport).not.toHaveBeenCalled()
+  })
+
   it('passes valid unique-header CSV uploads through to validateInventoryImport', async () => {
     mockValidateInventoryImport.mockResolvedValueOnce({
       ok: true,

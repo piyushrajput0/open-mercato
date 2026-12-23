@@ -26,7 +26,8 @@ export type PortalAttachmentsApi = {
   readAttachmentMetadata: typeof import('@open-mercato/core/modules/attachments/lib/metadata').readAttachmentMetadata
   slugifyAttachmentFileName: typeof import('@open-mercato/core/modules/attachments/lib/imageUrls').slugifyAttachmentFileName
   clearAttachmentThumbnailCache: typeof import('@open-mercato/core/modules/attachments/lib/thumbnailCache').clearAttachmentThumbnailCache
-  isMultipartRequestWithinUploadLimit: typeof import('@open-mercato/core/modules/attachments/lib/upload-limits').isMultipartRequestWithinUploadLimit
+  isMultipartUploadLimitError: typeof import('@open-mercato/core/modules/attachments/lib/upload-limits').isMultipartUploadLimitError
+  parseMultipartFormDataWithinUploadLimit: typeof import('@open-mercato/core/modules/attachments/lib/upload-limits').parseMultipartFormDataWithinUploadLimit
   resolveAttachmentMaxBytes: typeof import('@open-mercato/core/modules/attachments/lib/upload-limits').resolveAttachmentMaxBytes
   isScopedAttachmentUploadError: typeof import('@open-mercato/core/modules/attachments/lib/scoped-upload-service').isScopedAttachmentUploadError
   removeAttachmentRecord: typeof import('@open-mercato/core/modules/attachments/lib/storageReferences').removeAttachmentRecord
@@ -80,7 +81,8 @@ export async function loadPortalAttachmentsApi(): Promise<PortalAttachmentsApi |
       readAttachmentMetadata: metadataLib.readAttachmentMetadata,
       slugifyAttachmentFileName: imageUrls.slugifyAttachmentFileName,
       clearAttachmentThumbnailCache: thumbnails.clearAttachmentThumbnailCache,
-      isMultipartRequestWithinUploadLimit: limits.isMultipartRequestWithinUploadLimit,
+      isMultipartUploadLimitError: limits.isMultipartUploadLimitError,
+      parseMultipartFormDataWithinUploadLimit: limits.parseMultipartFormDataWithinUploadLimit,
       resolveAttachmentMaxBytes: limits.resolveAttachmentMaxBytes,
       isScopedAttachmentUploadError: uploadService.isScopedAttachmentUploadError,
       removeAttachmentRecord: storageReferences.removeAttachmentRecord,
