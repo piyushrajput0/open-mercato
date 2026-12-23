@@ -1,5 +1,6 @@
-import { buildForwardThreadSlice } from '../forwarding'
+import { buildForwardPreview, buildForwardThreadSlice } from '../forwarding'
 import { Message, MessageRecipient } from '../../data/entities'
+import { User } from '../../../auth/data/entities'
 
 describe('buildForwardThreadSlice', () => {
   const tenantId = 'tenant-1'
@@ -154,5 +155,49 @@ describe('buildForwardThreadSlice', () => {
       anchor,
     )
     expect(participantOnly).toEqual([])
+  })
+})
+
+describe('buildForwardPreview', () => {
+  it('prints the to and cc recipients but never a bcc recipient', async () => {
+    const sentAt = new Date('2026-01-01T12:00:00Z')
+    const message = {
+      id: 'msg-1', senderUserId: 'user-sender', subject: 'Offer', body: 'Body', sentAt, createdAt: sentAt,
+      threadId: null, parentMessageId: null, isDraft: false, deletedAt: null,
+    } as unknown as Message
+    const recipients = [
+      { messageId: 'msg-1', recipientUserId: 'user-to', recipientType: 'to' },
+      { messageId: 'msg-1', recipientUserId: 'user-cc', recipientType: 'cc' },
+      { messageId: 'msg-1', recipientUserId: 'user-bcc', recipientType: 'bcc' },
+    ]
+    const users = ['user-sender', 'user-to', 'user-cc', 'user-bcc'].map((id) => ({ id, name: null, email: `${id}@example.test` }))
+    const requestedUserIds: string[] = []
+    const em = {
+      find: jest.fn(async (entity: unknown, where: Record<string, unknown>) => {
+        if (entity === Message) return [message]
+        if (entity === MessageRecipient) {
+          const excludedType = (where.recipientType as { $ne?: string } | undefined)?.$ne
+          return recipients.filter((recipient) => recipient.recipientType !== excludedType
+            && (!where.recipientUserId || recipient.recipientUserId === where.recipientUserId))
+        }
+        if (entity === User) {
+          const ids = (where.id as { $in: string[] }).$in
+          requestedUserIds.push(...ids)
+          return users.filter((user) => ids.includes(user.id))
+        }
+        return []
+      }),
+      findOne: jest.fn(async () => null),
+    }
+
+    const preview = await buildForwardPreview(
+      em as never,
+      { tenantId: 'tenant-1', organizationId: 'org-1', userId: 'user-to' },
+      message,
+    )
+
+    expect(preview.body).toContain('To: user-to@example.test, user-cc@example.test')
+    expect(preview.body).not.toContain('user-bcc')
+    expect(requestedUserIds).not.toContain('user-bcc')
   })
 })

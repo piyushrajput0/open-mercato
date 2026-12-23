@@ -236,7 +236,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     actionTaken: message.actionTaken,
     actionTakenAt: message.actionTakenAt,
     actionTakenByUserId: message.actionTakenByUserId,
-    recipients: allRecipients.map((item) => ({
+    recipients: allRecipients.filter((item) => (
+      item.recipientType !== 'bcc' || readAccess.isSender || item.recipientUserId === scope.userId
+    )).map((item) => ({
       userId: item.recipientUserId,
       type: item.recipientType,
       status: autoMarkRead && item.recipientUserId === scope.userId ? 'read' : item.status,

@@ -114,6 +114,13 @@ function normalizeOrganizationId(organizationId: string | null | undefined): str
   return typeof organizationId === 'string' && organizationId.length > 0 ? organizationId : null
 }
 
+function visibleChannelMetadata(link: MessageChannelLink, isSender: boolean): Record<string, unknown> | null {
+  const metadata = link.channelMetadata ?? null
+  if (!metadata || isSender || link.direction !== 'outbound' || !('bcc' in metadata)) return metadata
+  const { bcc: _bcc, ...visible } = metadata
+  return visible
+}
+
 /**
  * Return the subset of `messageIds` the authenticated user may see channel data
  * for: messages they sent or are a non-deleted recipient of, plus the channel-inbox
@@ -447,7 +454,7 @@ const messageChannelEnricher: ResponseEnricher<
         channelContentType: link.channelContentType ?? null,
         channelPayload: link.channelPayload ?? null,
         interactiveState: link.interactiveState ?? null,
-        channelMetadata: link.channelMetadata ?? null,
+        channelMetadata: visibleChannelMetadata(link, r.senderUserId === ctx.userId),
         sanitizedHtml: sanitizeEmailPayloadHtml(link.channelContentType, link.channelPayload),
       }
 

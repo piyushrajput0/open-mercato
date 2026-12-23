@@ -196,6 +196,7 @@ export async function buildForwardPreviewFromThreadSlice(
   const recipients = allMessageIds.length > 0
     ? await em.find(MessageRecipient, {
       messageId: { $in: allMessageIds },
+      recipientType: { $ne: 'bcc' },
       deletedAt: null,
     })
     : []

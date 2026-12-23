@@ -104,6 +104,26 @@ describe('communication_channels message-channel-payload enricher', () => {
     })
   })
 
+  it.each([
+    ['another reader of an outgoing message', 'user-2', 'outbound', undefined],
+    ['the sender of an outgoing message', 'user-1', 'outbound', ['hidden@example.test']],
+    ['the reader of an incoming message', 'user-2', 'inbound', ['hidden@example.test']],
+  ])('handles the BCC list for %s', async (_name, senderUserId, direction, expectedBcc) => {
+    findWithDecryptionMock.mockResolvedValue([{
+      messageId: 'msg-bcc',
+      direction,
+      channelContentType: 'text/plain',
+      channelPayload: { text: 'Hello' },
+      channelMetadata: { to: ['visible@example.test'], cc: [], bcc: ['hidden@example.test'] },
+    }])
+
+    const out = await enrichOne({ id: 'msg-bcc', senderUserId })
+    const { channelMetadata } = out._channelPayload as { channelMetadata: Record<string, unknown> }
+
+    expect(channelMetadata.to).toEqual(['visible@example.test'])
+    expect(channelMetadata.bcc).toEqual(expectedBcc)
+  })
+
   it('leaves sanitizedHtml null for non-email payloads', async () => {
     findWithDecryptionMock.mockResolvedValue([
       {

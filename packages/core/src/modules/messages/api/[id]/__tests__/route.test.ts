@@ -40,6 +40,46 @@ jest.mock('@open-mercato/shared/lib/i18n/server', () => ({
   })),
 }))
 
+describe('messages /api/messages/[id] GET bcc recipients', () => {
+  const senderUserId = 'user-sender'
+  const recipients = [
+    { recipientUserId: 'user-to', recipientType: 'to', status: 'read', readAt: null },
+    { recipientUserId: 'user-cc', recipientType: 'cc', status: 'read', readAt: null },
+    { recipientUserId: 'user-bcc', recipientType: 'bcc', status: 'read', readAt: null },
+    { recipientUserId: 'user-other-bcc', recipientType: 'bcc', status: 'read', readAt: null },
+  ]
+  const message = {
+    id: 'msg-1', threadId: null, senderUserId, organizationId: 'org-1', tenantId: 'tenant-1',
+    isDraft: false, type: 'default', visibility: 'internal', subject: 'Subject', body: 'Body',
+  }
+
+  async function readRecipientsAs(userId: string) {
+    findWithDecryptionMock.mockResolvedValue([])
+    findOneWithDecryptionMock.mockImplementation(async (_em: unknown, entity: unknown) => (entity === Message ? message : null))
+    const em = {
+      findOne: jest.fn(async () => recipients.find((item) => item.recipientUserId === userId) ?? null),
+      find: jest.fn(async (entity: unknown) => (entity === MessageRecipient ? recipients : [])),
+    }
+    resolveMessageContextMock.mockResolvedValue({
+      ctx: { container: { resolve: (name: string) => (name === 'em' ? em : null) } },
+      scope: { tenantId: 'tenant-1', organizationId: 'org-1', userId },
+    })
+    const response = await GET(new Request('http://localhost/api/messages/msg-1?skipMarkRead=1'), { params: { id: 'msg-1' } })
+    expect(response.status).toBe(200)
+    const payload = await response.json() as { recipients: Array<{ userId: string }> }
+    return payload.recipients.map((item) => item.userId)
+  }
+
+  it.each([
+    ['a to recipient', 'user-to', ['user-to', 'user-cc']],
+    ['a cc recipient', 'user-cc', ['user-to', 'user-cc']],
+    ['a bcc recipient', 'user-bcc', ['user-to', 'user-cc', 'user-bcc']],
+    ['the sender', senderUserId, ['user-to', 'user-cc', 'user-bcc', 'user-other-bcc']],
+  ])('shows %s only the recipients they may know about', async (_name, userId, expected) => {
+    await expect(readRecipientsAs(userId)).resolves.toEqual(expected)
+  })
+})
+
 describe('messages /api/messages/[id] GET', () => {
   beforeEach(() => {
     jest.clearAllMocks()
