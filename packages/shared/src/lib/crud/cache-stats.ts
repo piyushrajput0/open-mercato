@@ -152,6 +152,25 @@ export async function collectCrudCacheStats(cache: CacheStrategy): Promise<CrudC
   return stats
 }
 
+function stripCacheKeyDetails(key: string): string {
+  return key.startsWith('crud|') ? key.split('|').slice(0, 4).join('|') : key
+}
+
+/**
+ * Cached list keys end with the caller, the organization and the full query of the request,
+ * search terms included. Keeps the part that names the cached route and drops the rest, so the
+ * stats can be shown to an admin who may not see the other organizations of the tenant.
+ */
+export function redactCrudCacheStats(stats: CrudCacheStats): CrudCacheStats {
+  return {
+    ...stats,
+    segments: stats.segments.map((segment) => ({
+      ...segment,
+      keys: [...new Set(segment.keys.map(stripCacheKeyDetails))],
+    })),
+  }
+}
+
 export async function purgeCrudCacheSegment(cache: CacheStrategy, segment: string): Promise<{ deleted: number; keys: string[] }> {
   if (segment === WIDGET_CACHE_SEGMENT) {
     return purgeCacheSegment(

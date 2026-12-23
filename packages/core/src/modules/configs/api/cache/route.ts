@@ -4,7 +4,7 @@ import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { runWithCacheTenant, type CacheStrategy } from '@open-mercato/cache'
-import { collectCrudCacheStats, purgeCrudCacheSegment } from '@open-mercato/shared/lib/crud/cache-stats'
+import { collectCrudCacheStats, purgeCrudCacheSegment, redactCrudCacheStats } from '@open-mercato/shared/lib/crud/cache-stats'
 import { runRouteMutationGuards } from '@open-mercato/shared/lib/crud/route-mutation-guard'
 import {
   configsTag,
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
       )
     }
     const stats = await runWithCacheTenant(auth.tenantId ?? null, () => collectCrudCacheStats(cache))
-    return NextResponse.json(stats)
+    return NextResponse.json(redactCrudCacheStats(stats))
   } catch (error) {
     logger.error('failed to resolve cache stats', { component: 'cache', err: error })
     return NextResponse.json(
@@ -121,11 +121,11 @@ export async function POST(req: Request) {
     if (action === 'purgeSegment') {
       const result = await runWithCacheTenant(tenantScope, () => purgeCrudCacheSegment(cache, segment!))
       const stats = await runWithCacheTenant(tenantScope, () => collectCrudCacheStats(cache))
-      responseBody = { action: 'purgeSegment', segment, deleted: result.deleted, stats }
+      responseBody = { action: 'purgeSegment', segment, deleted: result.deleted, stats: redactCrudCacheStats(stats) }
     } else {
       await runWithCacheTenant(tenantScope, () => cache.clear())
       const stats = await runWithCacheTenant(tenantScope, () => collectCrudCacheStats(cache))
-      responseBody = { action: 'purgeAll', stats }
+      responseBody = { action: 'purgeAll', stats: redactCrudCacheStats(stats) }
     }
 
     await guardResult.runAfterSuccess()

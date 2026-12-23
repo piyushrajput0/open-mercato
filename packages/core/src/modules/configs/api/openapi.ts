@@ -111,7 +111,7 @@ const cacheSegmentInfoSchema = z.object({
   method: z.string().nullable().describe('HTTP method the segment maps to, when resolvable'),
   path: z.string().nullable().describe('Request path the segment maps to, when resolvable'),
   keyCount: z.number().int().describe('Number of cache keys in the segment'),
-  keys: z.array(z.string()).describe('Cache keys contained in the segment'),
+  keys: z.array(z.string()).describe('Cached routes in the segment, without the user, organization and query of each request'),
 })
 
 export const cacheStatsResponseSchema = z.object({
