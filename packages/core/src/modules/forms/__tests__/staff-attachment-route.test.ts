@@ -6,6 +6,7 @@ import { GET } from '../api/submissions/[submissionId]/attachments/[attachmentId
 const mockGetAuth = jest.fn()
 const mockCreateContainer = jest.fn()
 
+jest.mock('@open-mercato/core/bootstrap', () => ({ getCachedRateLimiterService: () => null }))
 jest.mock('@open-mercato/shared/lib/auth/server', () => ({
   getAuthFromRequest: (...args: unknown[]) => mockGetAuth(...args),
 }))

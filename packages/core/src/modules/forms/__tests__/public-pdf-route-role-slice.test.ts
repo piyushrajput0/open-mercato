@@ -36,6 +36,7 @@ jest.mock('../api/public/rate-limit', () => ({
   buildPublicRateLimitKey: (namespace: string, ...identifiers: string[]) =>
     `${namespace}:${identifiers.join(':')}`,
   enforcePublicRateLimit: (...args: unknown[]) => enforcePublicRateLimit(...args),
+  getPublicClientIp: () => undefined,
 }))
 
 jest.mock('../services/pdf-snapshot-service', () => {

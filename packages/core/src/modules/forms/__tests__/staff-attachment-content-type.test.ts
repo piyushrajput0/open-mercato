@@ -4,6 +4,11 @@ const createRequestContainer = jest.fn()
 const getAuthFromRequest = jest.fn()
 const readUpload = jest.fn()
 const log = jest.fn()
+const getCachedRateLimiterService = jest.fn()
+
+jest.mock('@open-mercato/core/bootstrap', () => ({
+  getCachedRateLimiterService: () => getCachedRateLimiterService(),
+}))
 
 jest.mock('@open-mercato/shared/lib/di/container', () => ({
   createRequestContainer: (...args: unknown[]) => createRequestContainer(...args),
@@ -15,10 +20,10 @@ jest.mock('@open-mercato/shared/lib/auth/server', () => ({
 
 import { GET } from '../api/submissions/[submissionId]/attachments/[attachmentId]/route'
 
-function callGet() {
+function callGet(forwardedFor = '127.0.0.1') {
   const request = new Request('http://test/api/forms/submissions/sid/attachments/aid', {
     method: 'GET',
-    headers: { 'x-forwarded-for': '127.0.0.1', 'user-agent': 'test' },
+    headers: { 'x-forwarded-for': forwardedFor, 'user-agent': 'test' },
   })
   return GET(request as never, { params: Promise.resolve({ submissionId: 'sid', attachmentId: 'aid' }) } as never)
 }
@@ -84,5 +89,17 @@ describe('Forms staff attachment download content-type', () => {
     const response = (await callGet()) as Response
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('application/octet-stream')
+  })
+
+  it('logs the trusted client address instead of the raw forwarding header', async () => {
+    readUpload.mockResolvedValue({ filename: 'logo.png', contentType: 'image/png', bytes: Buffer.from('png-bytes') })
+
+    getCachedRateLimiterService.mockReturnValueOnce({ trustProxyDepth: 0 })
+    await callGet('198.51.100.44')
+    expect(log).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ ip: null }))
+
+    getCachedRateLimiterService.mockReturnValueOnce({ trustProxyDepth: 1 })
+    await callGet('198.51.100.44, 203.0.113.8')
+    expect(log).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ ip: '203.0.113.8' }))
   })
 })

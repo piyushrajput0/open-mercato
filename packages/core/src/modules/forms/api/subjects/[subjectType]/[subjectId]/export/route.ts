@@ -29,6 +29,7 @@ import {
   FormsAccessAuditLogger,
   type AccessAuditLogger,
 } from '../../../../../services/access-audit-logger'
+import { getPublicClientIp } from '../../../../public/rate-limit'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -94,7 +95,7 @@ export async function GET(
         submissionId,
         accessedBy: resolveAccessAuditActorId(auth),
         accessPurpose: 'export',
-        ip: req.headers.get('x-forwarded-for') ?? null,
+        ip: getPublicClientIp(req) ?? null,
         ua: req.headers.get('user-agent') ?? null,
       })
     }

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { getTelemetryRuntime } from '@open-mercato/shared/lib/telemetry/runtime'
 import { GET } from '../subjects/[subjectType]/[subjectId]/export/route'
 
+jest.mock('@open-mercato/core/bootstrap', () => ({ getCachedRateLimiterService: () => null }))
 jest.mock('@open-mercato/shared/lib/auth/server', () => ({
   getAuthFromRequest: jest.fn(async () => ({ sub: 'staff', tenantId: 'tenant', orgId: 'org' })),
 }))

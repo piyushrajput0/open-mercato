@@ -22,6 +22,7 @@ import {
   FormsAccessAuditLogger,
   type AccessAuditLogger,
 } from '../../../../services/access-audit-logger'
+import { getPublicClientIp } from '../../../public/rate-limit'
 
 const errorSchema = z.object({
   error: z.string(),
@@ -67,7 +68,7 @@ export async function GET(
         submissionId: accessedId,
         accessedBy: resolveAccessAuditActorId(auth),
         accessPurpose: 'export',
-        ip: req.headers.get('x-forwarded-for') ?? null,
+        ip: getPublicClientIp(req) ?? null,
         ua: req.headers.get('user-agent') ?? null,
       })
     }

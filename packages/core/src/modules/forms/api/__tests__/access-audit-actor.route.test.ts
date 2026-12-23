@@ -17,6 +17,7 @@ const keyId = 'f3e2d1c0-9b8a-4765-8321-0fedcba98765'
 const auditLog = jest.fn(async () => {})
 const submissionRead = jest.fn()
 
+jest.mock('@open-mercato/core/bootstrap', () => ({ getCachedRateLimiterService: () => null }))
 jest.mock('@open-mercato/shared/lib/auth/server', () => ({
   getAuthFromRequest: jest.fn(),
 }))

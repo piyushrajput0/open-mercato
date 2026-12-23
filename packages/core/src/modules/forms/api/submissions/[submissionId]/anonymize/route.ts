@@ -25,6 +25,7 @@ import {
   type AccessAuditLogger,
 } from '../../../../services/access-audit-logger'
 import { emitFormsEvent } from '../../../../events'
+import { getPublicClientIp } from '../../../public/rate-limit'
 
 const anonymizeBodySchema = z.object({
   confirm: z.literal('DELETE'),
@@ -91,7 +92,7 @@ export async function POST(
       submissionId,
       accessedBy: resolveAccessAuditActorId(auth),
       accessPurpose: 'anonymize',
-      ip: req.headers.get('x-forwarded-for') ?? null,
+      ip: getPublicClientIp(req) ?? null,
       ua: req.headers.get('user-agent') ?? null,
     })
     await emitFormsEvent('forms.submission.anonymized', {

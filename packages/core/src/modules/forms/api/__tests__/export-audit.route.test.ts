@@ -28,6 +28,7 @@ const mockFormsAuditorLog = jest.fn(async () => {})
 const mockActionLogService = { log: jest.fn(async () => ({ id: 'audit-1' })) }
 let actionLogRegistered = true
 
+jest.mock('@open-mercato/core/bootstrap', () => ({ getCachedRateLimiterService: () => null }))
 jest.mock('@open-mercato/shared/lib/auth/server', () => ({
   getAuthFromRequest: jest.fn(),
 }))

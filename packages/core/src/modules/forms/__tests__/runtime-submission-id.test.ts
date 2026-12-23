@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 const mockGetCustomerAuth = jest.fn()
 const mockCreateContainer = jest.fn()
 
+jest.mock('@open-mercato/core/bootstrap', () => ({ getCachedRateLimiterService: () => null }))
 jest.mock('@open-mercato/core/modules/customer_accounts/lib/customerAuth', () => ({
   getCustomerAuthFromRequest: (...args: unknown[]) => mockGetCustomerAuth(...args),
 }))

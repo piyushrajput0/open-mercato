@@ -7,6 +7,7 @@ import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { SubmissionServiceError, isSubmissionServiceError } from '../services/submission-service'
 import { DistributionServiceError, isDistributionServiceError } from '../services/distribution-service'
 import { readEmbedSettings } from '../lib/embed-frame-policy'
+import { getPublicClientIp } from './public/rate-limit'
 import type { CompiledFormVersion } from '../services/form-version-compiler'
 import type {
   Form,
@@ -69,7 +70,9 @@ export async function mapDistributionError(error: unknown): Promise<NextResponse
  * Builds the authoritative submit metadata recorded on `form_submission`.
  *
  * Signing audit (CN-3): the IP, user-agent, and UTC submit timestamp are
- * derived SERVER-SIDE here — the client cannot forge them. Any client-supplied
+ * derived SERVER-SIDE here — the client cannot forge them. The IP comes from the
+ * proxy headers only at the configured trusted proxy depth and stays empty when
+ * no trusted address is available. Any client-supplied
  * `submit_metadata` (e.g. locale, timezone hints) is preserved but the
  * server-derived `ip` / `userAgent` / `serverSubmittedAt` always win.
  *
@@ -82,8 +85,7 @@ export function buildSubmitMetadata(
   req: NextRequest,
   clientMetadata: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> {
-  const forwardedFor = req.headers.get('x-forwarded-for')
-  const ip = forwardedFor?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || null
+  const ip = getPublicClientIp(req) ?? null
   const userAgent = req.headers.get('user-agent') || null
   return {
     ...(clientMetadata ?? {}),
