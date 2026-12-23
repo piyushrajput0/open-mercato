@@ -257,6 +257,18 @@ export async function detachOperator(
   let revoked = false
   if (!environment) {
     if (!options.force) throw new TillioRevocationFailedError(true)
+  } else if (computeEnvFingerprint(environment) !== operator.envFingerprint) {
+    // The token belongs to the environment that issued it. Sending it to the current one would
+    // hand it to another server and revoke nothing.
+    logger.warn('the Tillio environment changed after the operator was attached; its token was not sent for revocation', {
+      operatorId,
+    })
+    if (!options.force) {
+      throw new TillioRevocationFailedError(
+        false,
+        'The Tillio environment changed after this operator was attached, so its token has to be revoked in Tillio.',
+      )
+    }
   } else {
     try {
       const client = createTillioClient(environment)
