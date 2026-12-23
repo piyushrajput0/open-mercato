@@ -79,7 +79,7 @@ describe('DELETE /api/customer_accounts/portal/users/[id] (#9121)', () => {
     mockFindWithDecryption.mockResolvedValue([])
     mockLoadAcl.mockImplementation(async (userId: string) => {
       if (userId === callerId) {
-        return { isPortalAdmin: false, features: ['portal.users.manage'] }
+        return { isPortalAdmin: false, features: ['portal.users.manage', 'portal.orders.view'] }
       }
       return { isPortalAdmin: false, features: ['portal.orders.view'] }
     })

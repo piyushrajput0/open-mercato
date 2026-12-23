@@ -8,11 +8,13 @@ const mockSoftDelete = jest.fn()
 const mockRevokeAllUserSessions = jest.fn()
 const mockInvalidateUserCache = jest.fn()
 const mockEmit = jest.fn(async () => undefined)
+const mockLoadAcl = jest.fn()
+const mockFindWithDecryption = jest.fn()
 
 const mockContainer = {
   resolve: jest.fn((token: string) => {
     if (token === 'em') return { findOne: mockEmFindOne }
-    if (token === 'customerRbacService') return { loadAcl: async () => ({ isPortalAdmin: true }), invalidateUserCache: mockInvalidateUserCache }
+    if (token === 'customerRbacService') return { loadAcl: mockLoadAcl, invalidateUserCache: mockInvalidateUserCache }
     if (token === 'customerUserService') return { softDelete: mockSoftDelete }
     if (token === 'customerSessionService') return { revokeAllUserSessions: mockRevokeAllUserSessions }
     return null
@@ -28,10 +30,15 @@ jest.mock('@open-mercato/shared/lib/di/container', () => ({
   createRequestContainer: jest.fn(async () => mockContainer),
 }))
 
+jest.mock('@open-mercato/shared/lib/encryption/find', () => ({
+  findWithDecryption: (...args: unknown[]) => mockFindWithDecryption(...args),
+}))
+
 jest.mock('@open-mercato/core/modules/customer_accounts/events', () => ({
   emitCustomerAccountsEvent: (...args: unknown[]) => mockEmit(...args),
 }))
 
+import { applyAclFeatureOverrides, resetModuleContractOverridesForTests } from '@open-mercato/shared/modules/overrides'
 import { DELETE } from '../users/[id]'
 
 const TENANT_ID = '11111111-1111-4111-8111-111111111111'
@@ -50,6 +57,8 @@ describe('portal DELETE /api/customer_accounts/portal/users/[id]', () => {
       customerEntityId: COMPANY_ID,
     })
     mockRequireCustomerFeature.mockResolvedValue(undefined)
+    mockLoadAcl.mockResolvedValue({ isPortalAdmin: true, features: [] })
+    mockFindWithDecryption.mockResolvedValue([])
   })
 
   it('scopes the target lookup by tenant, organization, and company and passes scope to softDelete', async () => {
@@ -81,6 +90,70 @@ describe('portal DELETE /api/customer_accounts/portal/users/[id]', () => {
     })
     expect(mockRevokeAllUserSessions).toHaveBeenCalledWith(TARGET_ID)
     expect(mockInvalidateUserCache).toHaveBeenCalledWith(TARGET_ID)
+  })
+
+  describe('when the caller is a user manager', () => {
+    const managerFeatures = ['portal.users.view', 'portal.users.manage', 'portal.orders.*']
+
+    function mockTargetFeatures(targetFeatures: string[]) {
+      mockEmFindOne.mockResolvedValue({
+        id: TARGET_ID,
+        email: 'member@example.com',
+        tenantId: TENANT_ID,
+        organizationId: ORG_ID,
+        customerEntityId: COMPANY_ID,
+      })
+      mockLoadAcl.mockImplementation(async (userId: string) => ({
+        isPortalAdmin: false,
+        features: userId === ACTOR_ID ? managerFeatures : targetFeatures,
+      }))
+    }
+
+    function deleteTarget() {
+      return DELETE(
+        new Request(`http://localhost/api/customer_accounts/portal/users/${TARGET_ID}`, { method: 'DELETE' }),
+        { params: { id: TARGET_ID } },
+      )
+    }
+
+    it.each([
+      ['a permission the manager does not hold', ['portal.orders.view', 'portal.invoices.view']],
+      ['a wider wildcard', ['portal.*']],
+    ])('returns 403 without deleting a colleague who holds %s', async (_case, targetFeatures) => {
+      mockTargetFeatures(targetFeatures)
+
+      const res = await deleteTarget()
+
+      expect(res.status).toBe(403)
+      await expect(res.json()).resolves.toEqual({
+        ok: false,
+        error: 'Cannot delete a user with permissions you do not hold',
+      })
+      expect(mockSoftDelete).not.toHaveBeenCalled()
+      expect(mockRevokeAllUserSessions).not.toHaveBeenCalled()
+    })
+
+    it('deletes a colleague whose permissions the manager also holds', async () => {
+      mockTargetFeatures(['portal.users.view', 'portal.orders.view'])
+
+      const res = await deleteTarget()
+
+      expect(res.status).toBe(200)
+      expect(mockSoftDelete).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a colleague permission that is switched off for the installation', async () => {
+      applyAclFeatureOverrides({ 'portal.invoices.view': null })
+      try {
+        mockTargetFeatures(['portal.orders.view', 'portal.invoices.view'])
+
+        const res = await deleteTarget()
+
+        expect(res.status).toBe(200)
+      } finally {
+        resetModuleContractOverridesForTests()
+      }
+    })
   })
 
   it('returns 404 without mutating when target user is outside tenant/organization/company scope', async () => {

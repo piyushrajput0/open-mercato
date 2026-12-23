@@ -187,6 +187,25 @@ describe('PUT /api/customer_accounts/portal/users/[id]/roles (#9121)', () => {
     expect(tx.persist).not.toHaveBeenCalled()
   })
 
+  it('refuses (403) replacing the roles of a colleague with permissions the caller does not hold', async () => {
+    mockLoadAcl.mockImplementation(async (userId: string) => ({
+      isPortalAdmin: false,
+      features: userId === callerId
+        ? ['portal.users.roles.manage', 'portal.orders.*']
+        : ['portal.orders.view', 'portal.invoices.view'],
+    }))
+
+    const response = await PUT(makePutRequest(targetUserId, [viewerRoleId]), { params: { id: targetUserId } })
+
+    expect(response.status).toBe(403)
+    await expect(response.json()).resolves.toEqual({
+      ok: false,
+      error: 'Cannot modify roles of a user with permissions you do not hold',
+    })
+    expect(tx.nativeDelete).not.toHaveBeenCalled()
+    expect(tx.persist).not.toHaveBeenCalled()
+  })
+
   it('refuses (403) self-role modification for non-portal-admins', async () => {
     const res = await PUT(makePutRequest(callerId, [viewerRoleId]), { params: { id: callerId } })
 

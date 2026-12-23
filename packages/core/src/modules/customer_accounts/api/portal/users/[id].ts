@@ -8,6 +8,7 @@ import { CustomerRole, CustomerUser } from '@open-mercato/core/modules/customer_
 import {
   findActiveTargetUserRoles,
   resolvePortalUserMutationDenialMessage,
+  targetPermissionsExceedCaller,
 } from '@open-mercato/core/modules/customer_accounts/lib/portalRoleGuard'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { CustomerUserService } from '@open-mercato/core/modules/customer_accounts/services/customerUserService'
@@ -75,6 +76,13 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
       const { translate } = await resolveTranslations()
       return NextResponse.json(
         { ok: false, error: resolvePortalUserMutationDenialMessage('cannot_delete_portal_admin', translate) },
+        { status: 403 },
+      )
+    }
+    if (targetPermissionsExceedCaller(callerAcl, targetAcl)) {
+      const { translate } = await resolveTranslations()
+      return NextResponse.json(
+        { ok: false, error: resolvePortalUserMutationDenialMessage('cannot_delete_higher_permission_user', translate) },
         { status: 403 },
       )
     }

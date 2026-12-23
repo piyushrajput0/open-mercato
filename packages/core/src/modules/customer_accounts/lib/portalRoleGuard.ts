@@ -1,6 +1,8 @@
 import type { EntityManager, FilterQuery } from '@mikro-orm/postgresql'
 import { findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
-import { authorizeFeatures } from '@open-mercato/shared/security/featurePolicy'
+import { mapRenamedFeatureList } from '@open-mercato/shared/lib/modules/renamed-modules'
+import { filterGrantsByEnabledModules } from '@open-mercato/shared/security/enabledModulesRegistry'
+import { authorizeFeatures, isAclFeatureRemoved } from '@open-mercato/shared/security/featurePolicy'
 import {
   CustomerRole,
   CustomerRoleAcl,
@@ -26,8 +28,10 @@ export type PortalUserMutationDenialCode =
   | 'cannot_modify_own_roles'
   | 'cannot_modify_protected_user_roles'
   | 'cannot_modify_portal_admin_roles'
+  | 'cannot_modify_higher_permission_user_roles'
   | 'cannot_delete_protected_user'
   | 'cannot_delete_portal_admin'
+  | 'cannot_delete_higher_permission_user'
 
 const PORTAL_USER_MUTATION_DENIAL_COPY: Record<
   PortalUserMutationDenialCode,
@@ -53,6 +57,10 @@ const PORTAL_USER_MUTATION_DENIAL_COPY: Record<
     key: 'customer_accounts.portal.users.errors.cannotModifyPortalAdminRoles',
     fallback: 'Cannot modify roles of a Portal Admin',
   },
+  cannot_modify_higher_permission_user_roles: {
+    key: 'customer_accounts.portal.users.errors.cannotModifyHigherPermissionUserRoles',
+    fallback: 'Cannot modify roles of a user with permissions you do not hold',
+  },
   cannot_delete_protected_user: {
     key: 'customer_accounts.portal.users.errors.cannotDeleteProtectedUser',
     fallback: 'Cannot delete a user with protected roles',
@@ -60,6 +68,10 @@ const PORTAL_USER_MUTATION_DENIAL_COPY: Record<
   cannot_delete_portal_admin: {
     key: 'customer_accounts.portal.users.errors.cannotDeletePortalAdmin',
     fallback: 'Cannot delete a Portal Admin',
+  },
+  cannot_delete_higher_permission_user: {
+    key: 'customer_accounts.portal.users.errors.cannotDeleteHigherPermissionUser',
+    fallback: 'Cannot delete a user with permissions you do not hold',
   },
 }
 
@@ -91,6 +103,21 @@ export async function findActiveTargetUserRoles(
     { populate: ['role'] },
     scope,
   )
+}
+
+/**
+ * Whether the target user can do something the caller cannot. Grants of disabled modules and
+ * removed features give the target nothing, so they do not count.
+ */
+export function targetPermissionsExceedCaller(
+  callerAcl: PortalCallerAcl,
+  targetAcl: PortalCallerAcl,
+): boolean {
+  if (callerAcl.isPortalAdmin) return false
+  if (targetAcl.isPortalAdmin) return true
+  const activeTargetFeatures = filterGrantsByEnabledModules(mapRenamedFeatureList(targetAcl.features))
+    .filter((featureId) => !isAclFeatureRemoved(featureId))
+  return !authorizeFeatures(activeTargetFeatures, { grantedFeatures: callerAcl.features })
 }
 
 /**
