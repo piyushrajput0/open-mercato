@@ -5,6 +5,8 @@ import {
   type CheckRateLimitOptions,
   getClientIp,
   rateLimitUnavailableResponse,
+  resolveRateLimiterService,
+  shouldBypassRateLimitInTestMode,
   RATE_LIMIT_ERROR_KEY,
   RATE_LIMIT_ERROR_FALLBACK,
   RATE_LIMIT_FALLBACK_KEY,
@@ -84,14 +86,13 @@ export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Pr
   try {
     if (failClosed && !readRateLimitEnabled()) return { error: null, compoundKey: null }
 
-    if (isOptInTestMode()) {
-      const rateLimitHeader = options.req.headers.get('x-om-test-rate-limit')
-      if (rateLimitHeader !== 'on') {
-        return { error: null, compoundKey: null }
-      }
+    if (shouldBypassRateLimitInTestMode(options.req, process.env, 'OM_TEST_AUTH_RATE_LIMIT_MODE')) {
+      return { error: null, compoundKey: null }
     }
 
-    const rateLimiterService = getCachedRateLimiterService()
+    const rateLimiterService = resolveRateLimiterService({
+      rateLimiterService: getCachedRateLimiterService(),
+    })
     if (!rateLimiterService) {
       if (!failClosed) return { error: null, compoundKey: null }
       const { translate } = await resolveTranslations()
