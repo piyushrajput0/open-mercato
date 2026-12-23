@@ -39,6 +39,7 @@ import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
 import { getDeclaredEvents } from '@open-mercato/shared/modules/events'
 import { createLogger } from '@open-mercato/shared/lib/logger'
+import { getTelemetryRuntime } from '@open-mercato/shared/lib/telemetry/runtime'
 import { resolveOrganizationScopeForRequest } from '@open-mercato/core/modules/directory/utils/organizationScope'
 import { resolveSingleOrganizationIdOrDeny } from '@open-mercato/core/modules/directory/utils/organizationScopeFilter'
 import type { WorkflowDefinitionData } from '../../../data/entities'
@@ -257,12 +258,16 @@ export async function POST(request: NextRequest) {
       } catch (error) {
         const kind = classifyWorkflowDraftFailure(error)
         logger.warn('Workflow draft generation failed', { err: error, kind, attempt })
+        if (kind !== 'failed') return NextResponse.json({ ok: false, reason: kind })
+        getTelemetryRuntime()?.reportError(error, { module: 'workflows', code: 'workflows.draft_generation_failed' })
+        const { translate } = await resolveTranslations()
         return NextResponse.json({
           ok: false,
           reason: kind,
-          ...(kind === 'failed'
-            ? { message: error instanceof Error ? error.message : String(error) }
-            : {}),
+          message: translate(
+            'workflows.aiDraft.modelError',
+            'The AI provider returned an error. Nothing on the canvas was changed.',
+          ),
         })
       }
 

@@ -428,8 +428,14 @@ describe('POST /api/search/reindex', () => {
     expect(body.ok).toBe(false)
     expect(body.error).toBe('Reindex did not complete. Check the search activity log for details.')
     expect(body.result.errors).toEqual([
-      { entityId: failedEntityId, error: expect.stringContaining('implement purge or listDocumentIds') },
+      { entityId: failedEntityId, error: 'Reindex operation failed.' },
     ])
+    expect(mockRecordIndexerError).toHaveBeenCalledWith(
+      { em: mockEm },
+      expect.objectContaining({
+        error: expect.objectContaining({ message: expect.stringContaining('implement purge or listDocumentIds') }),
+      }),
+    )
     expect(mockFailReindexProgress).toHaveBeenCalledWith(expect.objectContaining({
       type: 'fulltext',
       tenantId: 'tenant-123',
@@ -502,7 +508,7 @@ describe('POST /api/search/reindex', () => {
     expect(body.error).toBe('Reindex did not complete. Check the search activity log for details.')
     expect(body.result).toEqual(expect.objectContaining({
       jobsEnqueued: 1,
-      errors: [{ entityId: 'test:product', error: 'purge unavailable' }],
+      errors: [{ entityId: 'test:product', error: 'Reindex operation failed.' }],
     }))
     expect(enqueue).toHaveBeenCalledTimes(1)
     expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({

@@ -13,10 +13,14 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import type { OpenApiRouteDoc, OpenApiMethodDoc } from '@open-mercato/shared/lib/openapi'
+import { toRouteErrorResponse } from '@open-mercato/shared/lib/crud/route-error-response'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
+import { createLogger } from '@open-mercato/shared/lib/logger'
 import { getCustomerAuthFromRequest } from '@open-mercato/core/modules/customer_accounts/lib/customerAuth'
 import { SubmissionService, isSubmissionServiceError } from '../../../../services/submission-service'
 import { sliceFormDefinition } from '../../../../lib/form-definition-slicing'
+
+const logger = createLogger('forms').child({ component: 'active-form' })
 
 export const metadata = {
   GET: { requireAuth: false },
@@ -89,7 +93,7 @@ export async function GET(
       callerRoles,
     })
   } catch (error) {
-    return mapError(error)
+    return mapError(error, req)
   }
 }
 
@@ -99,15 +103,20 @@ function resolveCallerRoles(features: string[], schema: Record<string, unknown>)
   return typeof defaultRole === 'string' && defaultRole.length > 0 ? [defaultRole] : []
 }
 
-function mapError(error: unknown): NextResponse {
+async function mapError(error: unknown, request: Request): Promise<Response> {
   if (isSubmissionServiceError(error)) {
     return NextResponse.json(
       { error: error.code, message: error.message, details: error.details ?? null },
       { status: error.httpStatus },
     )
   }
-  const message = error instanceof Error ? error.message : 'Unknown error'
-  return NextResponse.json({ error: 'INTERNAL_ERROR', message }, { status: 500 })
+  logger.error('Failed to load the active form', { err: error })
+  return toRouteErrorResponse(error, {
+    request,
+    module: 'forms',
+    code: 'forms.active_form_load_failed',
+    body: (message) => ({ error: 'INTERNAL_ERROR', message }),
+  })
 }
 
 const fieldDescriptorSchema = z.object({

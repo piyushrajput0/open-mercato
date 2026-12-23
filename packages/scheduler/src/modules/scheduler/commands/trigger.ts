@@ -266,6 +266,7 @@ const triggerScheduleCommand: CommandHandler<ScheduleTriggerInput, TriggerSchedu
       return { ...details, outcome: 'enqueued', queueJobId, error: null }
     } catch (error) {
       logger.error('Manual trigger failed', { err: error, scheduleId: schedule.id })
+      reportTelemetryError(error, { module: 'scheduler', code: 'scheduler.manual_trigger_enqueue_failed' })
       return {
         ...details,
         outcome: 'failed',

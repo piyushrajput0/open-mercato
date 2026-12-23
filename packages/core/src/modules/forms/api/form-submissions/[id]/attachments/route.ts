@@ -100,7 +100,7 @@ export async function POST(
     })
     return NextResponse.json(stored, { status: 201 })
   } catch (error) {
-    return mapAttachmentError(error)
+    return mapAttachmentError(error, req)
   }
 }
 

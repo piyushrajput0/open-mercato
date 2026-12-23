@@ -10,12 +10,17 @@ import {
   resolveNotificationContext,
   runGuardedNotificationWrite,
 } from '../../../lib/routeHelpers'
+import { getCommandInterceptorHttpRejection, isCommandInterceptorError } from '@open-mercato/shared/lib/commands/errors'
+import { toRouteErrorResponse } from '@open-mercato/shared/lib/crud/route-error-response'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
+import { createLogger } from '@open-mercato/shared/lib/logger'
 import { resolveNotificationActionHref, toSafeNotificationHref } from '../../../lib/safeHref'
 
 export const metadata = {
   POST: { requireAuth: true },
 }
+
+const logger = createLogger('notifications').child({ component: 'action' })
 
 const pathParamsSchema = z.object({ id: z.string().uuid() })
 
@@ -71,10 +76,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const errorResponse = notificationCrudErrorResponse(error)
     if (errorResponse) return errorResponse
 
+    const interceptorRejection = getCommandInterceptorHttpRejection(error)
+    if (interceptorRejection) return Response.json(interceptorRejection.body, { status: interceptorRejection.status })
+    if (isCommandInterceptorError(error)) return Response.json({ error: error.message }, { status: 400 })
+
+    logger.error('Failed to execute notification action', { err: error, notificationId: id })
     const { t } = await resolveTranslations()
-    const fallback = t('notifications.error.action', 'Failed to execute action')
-    const message = error instanceof Error && error.message ? error.message : fallback
-    return Response.json({ error: message }, { status: 400 })
+    return toRouteErrorResponse(error, {
+      request: req,
+      module: 'notifications',
+      code: 'notifications.action_failed',
+      status: 400,
+      body: () => ({ error: t('notifications.error.action', 'Failed to execute action') }),
+    })
   }
 }
 

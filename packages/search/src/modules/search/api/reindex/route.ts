@@ -465,7 +465,12 @@ async function runReindex(container: AwilixContainer, {
           entitiesProcessed: result.entitiesProcessed,
           recordsIndexed: result.recordsIndexed,
           jobsEnqueued: result.jobsEnqueued ?? 0,
-          errors: result.errors.length > 0 ? result.errors : undefined,
+          errors: result.errors.length > 0
+            ? result.errors.map(({ entityId: failedEntityId }) => ({
+              entityId: failedEntityId,
+              error: t('search.api.errors.reindexFailed', 'Reindex operation failed.'),
+            }))
+            : undefined,
         },
         stats,
       })

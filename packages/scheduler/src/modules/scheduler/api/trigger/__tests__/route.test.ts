@@ -9,6 +9,7 @@ const organizationId = '22222222-2222-4222-8222-222222222222'
 
 const commandBusExecuteMock = jest.fn()
 const getAuthFromRequestMock = jest.fn()
+const reportErrorMock = jest.fn()
 
 const container = {
   resolve: jest.fn((token: string) => {
@@ -29,6 +30,11 @@ jest.mock('@open-mercato/shared/lib/i18n/server', () => ({
   resolveTranslations: async () => ({
     translate: (key: string, fallback?: string) => fallback ?? key,
   }),
+}))
+
+jest.mock('@open-mercato/shared/lib/telemetry/runtime', () => ({
+  ...jest.requireActual('@open-mercato/shared/lib/telemetry/runtime'),
+  getTelemetryRuntime: () => ({ reportError: reportErrorMock }),
 }))
 
 import { POST } from '../route'
@@ -121,15 +127,15 @@ describe('POST /api/scheduler/trigger', () => {
     expect(await response.json()).toEqual(expect.objectContaining({ ok: true, jobId: 'job-1' }))
   })
 
-  it('surfaces the failure reason a failed outcome carries', async () => {
+  it('answers a failed outcome with a fixed message', async () => {
     commandBusExecuteMock.mockResolvedValue({
-      result: outcome({ outcome: 'failed', error: 'Redis unavailable' }),
+      result: outcome({ outcome: 'failed', error: 'connect ECONNREFUSED 10.0.0.7:6379' }),
     })
 
     const response = await POST(request())
 
     expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({ error: 'Redis unavailable' })
+    expect(await response.json()).toEqual({ error: 'Failed to trigger schedule' })
   })
 
   // A `before` interceptor can block the dispatch with a deliberate status and body;
@@ -158,12 +164,14 @@ describe('POST /api/scheduler/trigger', () => {
     expect(await response.json()).toEqual({ error: 'Blocked' })
   })
 
-  it('answers 400 when the bus throws after the enqueue, e.g. a failing audit store', async () => {
-    commandBusExecuteMock.mockRejectedValue(new Error('action log write failed'))
+  it('hides and reports the error when the bus throws after the enqueue, e.g. a failing audit store', async () => {
+    const auditError = new Error('insert into "action_logs" failed')
+    commandBusExecuteMock.mockRejectedValue(auditError)
 
     const response = await POST(request())
 
     expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({ error: 'action log write failed' })
+    expect(await response.json()).toEqual({ error: 'Failed to trigger schedule', requestId: expect.any(String) })
+    expect(reportErrorMock).toHaveBeenCalledWith(auditError, expect.objectContaining({ module: 'scheduler' }))
   })
 })

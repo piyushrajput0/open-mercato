@@ -29,6 +29,15 @@ function sanitizeJobMeta(meta: unknown): { resultSummary?: unknown; checkpointSu
   return Object.keys(sanitized).length > 0 ? sanitized : null
 }
 
+function resolveJobErrorMessage(
+  job: { errorMessage?: string | null; meta?: unknown },
+  fallback: string,
+): string | null {
+  if (!job.errorMessage) return null
+  const isEnqueueFailure = isRecord(job.meta) && typeof job.meta.enqueueOutcome === 'string'
+  return isEnqueueFailure ? job.errorMessage : fallback
+}
+
 export async function GET(
   req: Request,
   context: { params: Promise<{ jobId: string }> | { jobId: string } },
@@ -89,7 +98,7 @@ export async function GET(
     totalCount: job.totalCount ?? null,
     resultSummary: job.resultSummary ?? null,
     meta: sanitizeJobMeta(job.meta),
-    errorMessage: job.errorMessage ?? null,
+    errorMessage: resolveJobErrorMessage(job, translate('eudr.plots.import.error', 'Failed to import plots.')),
   })
 }
 

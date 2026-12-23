@@ -132,4 +132,25 @@ describe('GET /api/eudr/plots/import/[jobId]', () => {
       errorMessage: null,
     })
   })
+
+  it.each([
+    ['an unexpected worker error', undefined, 'insert into "eudr_plots" failed', 'eudr.plots.import.error'],
+    ['a failure to queue the import', { enqueueOutcome: 'failed' }, 'Could not start the import', 'Could not start the import'],
+  ])('describes %s without internal details', async (_label, meta, storedMessage, expectedMessage) => {
+    mockGetJob.mockResolvedValueOnce({
+      id: JOB_ID,
+      jobType: 'eudr.plots.import',
+      status: 'failed',
+      processedCount: 0,
+      totalCount: 2,
+      meta,
+      errorMessage: storedMessage,
+      tenantId: TENANT_ID,
+      organizationId: ORG_ID,
+    })
+
+    const res = await GET(req(), { params: { jobId: JOB_ID } })
+
+    await expect(res.json()).resolves.toMatchObject({ status: 'failed', errorMessage: expectedMessage })
+  })
 })

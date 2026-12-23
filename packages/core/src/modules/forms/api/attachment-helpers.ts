@@ -8,13 +8,17 @@
 
 import { NextResponse } from 'next/server'
 import type { EntityManager } from '@mikro-orm/postgresql'
+import { toRouteErrorResponse } from '@open-mercato/shared/lib/crud/route-error-response'
 import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
+import { createLogger } from '@open-mercato/shared/lib/logger'
 import { canRenderInlineAttachment } from '@open-mercato/core/modules/attachments/lib/security'
 import { FormSubmission, FormVersion } from '../data/entities'
 import type { FormVersionCompiler } from '../services/form-version-compiler'
 import type { RolePolicyResolution, RolePolicyService } from '../services/role-policy-service'
 import { AttachmentServiceError, isAttachmentServiceError } from '../services/attachment-service'
 import { resolveMaxUploadBytes } from '../services/upload-validation'
+
+const logger = createLogger('forms').child({ component: 'attachments' })
 
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
@@ -51,12 +55,17 @@ export type FieldUploadConfig = {
   multiple: boolean
 }
 
-export function mapAttachmentError(error: unknown): NextResponse {
+export async function mapAttachmentError(error: unknown, request: Request): Promise<Response> {
   if (isAttachmentServiceError(error)) {
     return NextResponse.json({ error: error.code, message: error.message }, { status: error.httpStatus })
   }
-  const message = error instanceof Error ? error.message : 'Unknown error'
-  return NextResponse.json({ error: 'INTERNAL_ERROR', message }, { status: 500 })
+  logger.error('Form attachment request failed', { err: error })
+  return toRouteErrorResponse(error, {
+    request,
+    module: 'forms',
+    code: 'forms.attachment_request_failed',
+    body: (message) => ({ error: 'INTERNAL_ERROR', message }),
+  })
 }
 
 export async function resolveAttachmentRolePolicy(

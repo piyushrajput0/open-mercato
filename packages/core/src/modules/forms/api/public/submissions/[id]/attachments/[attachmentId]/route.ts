@@ -80,7 +80,7 @@ export async function GET(
     })
     return buildAttachmentDownloadResponse(result)
   } catch (error) {
-    return mapAttachmentError(error)
+    return mapAttachmentError(error, req)
   }
 }
 

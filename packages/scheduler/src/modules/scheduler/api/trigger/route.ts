@@ -4,7 +4,10 @@ import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
 import type { CommandBus, CommandRuntimeContext } from '@open-mercato/shared/lib/commands'
-import { getCommandInterceptorHttpRejection } from '@open-mercato/shared/lib/commands/errors'
+import { getCommandInterceptorHttpRejection, isCommandInterceptorError } from '@open-mercato/shared/lib/commands/errors'
+import { isCrudHttpError } from '@open-mercato/shared/lib/crud/errors'
+import { crudHttpErrorResponse } from '@open-mercato/shared/lib/crud/http-error-response'
+import { toRouteErrorResponse } from '@open-mercato/shared/lib/crud/route-error-response'
 import { scheduleTriggerSchema } from '../../data/validators.js'
 import type { TriggerScheduleResult } from '../../commands/trigger.js'
 import type { ScheduleTriggerInput } from '../../data/validators.js'
@@ -88,7 +91,7 @@ export async function POST(req: NextRequest) {
 
     if (result.outcome === 'failed') {
       return NextResponse.json(
-        { error: result.error ?? translate('scheduler.error.trigger_failed', 'Failed to trigger schedule') },
+        { error: translate('scheduler.error.trigger_failed', 'Failed to trigger schedule') },
         { status: 400 }
       )
     }
@@ -108,14 +111,23 @@ export async function POST(req: NextRequest) {
       logger.warn('Manual trigger blocked by interceptor', { err: error })
       return NextResponse.json(interceptorRejection.body, { status: interceptorRejection.status })
     }
+    if (isCrudHttpError(error)) return crudHttpErrorResponse(error)
+    if (error instanceof z.ZodError || error instanceof SyntaxError || isCommandInterceptorError(error)) {
+      logger.warn('Manual trigger refused', { err: error })
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     // The action log is written after the enqueue, and the bus does not guard that
     // write, so a failing audit store surfaces here with the job already queued.
     // Record it loudly: the run stays traceable even when its entry was lost.
     logger.error('Manual trigger failed', { err: error })
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : translate('scheduler.error.trigger_failed', 'Failed to trigger schedule') },
-      { status: 400 }
-    )
+    return toRouteErrorResponse(error, {
+      request: req,
+      module: 'scheduler',
+      code: 'scheduler.manual_trigger_failed',
+      status: 400,
+      translate,
+      body: () => ({ error: translate('scheduler.error.trigger_failed', 'Failed to trigger schedule') }),
+    })
   }
 }
 

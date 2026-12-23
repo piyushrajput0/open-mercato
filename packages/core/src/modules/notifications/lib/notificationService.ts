@@ -778,7 +778,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
       const action = actionData?.actions?.find((a) => a.id === input.actionId)
 
       if (!action) {
-        throw new Error('Action not found')
+        throw new CrudHttpError(400, 'Action not found')
       }
 
       // Reject an already-actioned notification before dispatching the command,
