@@ -60,17 +60,20 @@ for (const writer of ['staff', 'portal'] as const) {
         })
         expect(changed.status()).toBe(200)
       } else {
-        const managerRole = await createCustomerRoleFixture(request, admin, { features: ['portal.users.roles.manage', 'portal.account.manage'] })
+        const managerFeatures = ['portal.users.roles.manage', 'portal.account.manage']
+        const managerRole = await createCustomerRoleFixture(request, admin, { features: managerFeatures })
         roleIds.push(managerRole.id)
         const manager = await createCustomerUserFixture(request, admin, {
           roleIds: [managerRole.id], customerEntityId: companyId,
         })
         userIds.push(manager.id)
         const managerSession = await portalLogin(request, { email: manager.email, password: manager.password, tenantId })
-        const changed = await request.put(`/api/customer_accounts/portal/users/${target.id}/roles`, {
+        const reassign = () => request.put(`/api/customer_accounts/portal/users/${target.id}/roles`, {
           headers: portalCookieHeaders(managerSession), data: { roleIds: [second.id] },
         })
-        expect(changed.status()).toBe(200)
+        expect((await reassign()).status()).toBe(403)
+        await setCustomerRoleAcl(request, admin, managerRole.id, { features: [...managerFeatures, 'portal.account.view'] })
+        expect((await reassign()).status()).toBe(200)
       }
 
       await expectProfileFeatures(request, targetSession.cookieHeader, second.id, 'portal.account.manage', 'portal.account.view')
