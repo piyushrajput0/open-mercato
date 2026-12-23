@@ -998,6 +998,12 @@ function timeEntrySeedFromSnapshot(snapshot: TimeEntrySnapshot): Record<string, 
   }
 }
 
+/**
+ * Server-side input of the create command. The routes parse the request body with
+ * `staffTimeEntryCreateSchema`, which drops this key, so only the duplicate command can send it.
+ */
+const timeEntryCopySourceSchema = z.object({ copiedFromEntryId: z.string().uuid().optional() })
+
 const createTimeEntryCommand: CommandHandler<StaffTimeEntryCreateInput, { timeEntryId: string }> = {
   id: 'staff.timesheets.time_entries.create',
   async execute(rawInput, ctx) {
@@ -1027,7 +1033,19 @@ const createTimeEntryCommand: CommandHandler<StaffTimeEntryCreateInput, { timeEn
       effectiveStaffMemberId = callerStaffMemberId
     }
 
-    if (parsed.rateOverrideAmount != null) {
+    const { copiedFromEntryId } = timeEntryCopySourceSchema.parse(rawInput)
+    const copiedEntry = copiedFromEntryId
+      ? await findOneWithDecryption(
+        em,
+        StaffTimeEntry,
+        { id: copiedFromEntryId, tenantId: parsed.tenantId, organizationId: parsed.organizationId, deletedAt: null },
+        undefined,
+        { tenantId: parsed.tenantId, organizationId: parsed.organizationId },
+      )
+      : null
+    if (copiedFromEntryId && !copiedEntry) throw new CrudHttpError(404, { error: 'Time entry not found.' })
+
+    if (!copiedEntry && parsed.rateOverrideAmount != null) {
       await assertCanWriteTimeEntryRate(ctx.container, ctx.auth?.sub ?? null, {
         tenantId: parsed.tenantId,
         organizationId: parsed.organizationId,
@@ -1072,7 +1090,9 @@ const createTimeEntryCommand: CommandHandler<StaffTimeEntryCreateInput, { timeEn
         settings,
         scope: { tenantId: parsed.tenantId, organizationId: parsed.organizationId },
       }),
-      rateOverrideAmount: toStoredTimeEntryRateOverride(parsed.rateOverrideAmount, parsed.rateOverrideAmountExact),
+      rateOverrideAmount: copiedEntry
+        ? copiedEntry.rateOverrideAmount ?? null
+        : toStoredTimeEntryRateOverride(parsed.rateOverrideAmount, parsed.rateOverrideAmountExact),
       // Snapshotted rather than joined at read time so a later project currency
       // change cannot re-denominate money that has already been reported (D-3).
       rateCurrencyCode: project?.currencyCode ?? null,
@@ -2598,7 +2618,9 @@ const duplicateTimeEntryCommand: CommandHandler<StaffTimeEntryDuplicateInput, { 
         dealId: source.dealId ?? null,
         orderId: source.orderId ?? null,
         isBillable: source.isBillable,
-        rateOverrideAmount: source.rateOverrideAmount ?? null,
+        // The rate is taken from the stored source, not sent as a value: a caller who may
+        // not see rates can still copy an entry that carries one.
+        copiedFromEntryId: source.id,
         description: source.notes ?? null,
         // A copy is typed, not timed: carrying `started_at`/`ended_at` over would
         // manufacture an overlap with the entry it was copied from (US-D7).

@@ -737,7 +737,7 @@ export const openApi: OpenApiRouteDoc = {
         {
           status: 403,
           description:
-            'Forbidden. Also returned for the whole batch when a row targets, or moves an entry off, a project the caller is not assigned to today or whose assignment does not cover the row date. Each errors[] item names the payload row (index) and the day (date) it refers to',
+            'Forbidden. Also returned for the whole batch when a row sets a rate and the caller does not hold staff.timesheets.rates.view, and when a row targets, or moves an entry off, a project the caller is not assigned to today or whose assignment does not cover the row date. Each errors[] item names the payload row (index) and the day (date) it refers to',
           schema: z.object({
             error: z.string(),
             ok: z.literal(false).optional(),

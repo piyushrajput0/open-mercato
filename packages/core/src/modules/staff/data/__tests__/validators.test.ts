@@ -172,6 +172,14 @@ describe('Staff time project billing validators', () => {
     }
   })
 
+  test('a create request cannot name the entry its rate is copied from', () => {
+    const parsed = staffTimeEntryCreateSchema.parse({
+      tenantId, organizationId, staffMemberId: projectId, date: '2026-07-01', durationMinutes: 60,
+      copiedFromEntryId: customerId,
+    })
+    expect(parsed).not.toHaveProperty('copiedFromEntryId')
+  })
+
   test('create defaults budgetKind to none and billable stays optional', () => {
     const result = staffTimeProjectCreateSchema.parse(projectCreateInput())
     expect(result.budgetKind).toBe('none')

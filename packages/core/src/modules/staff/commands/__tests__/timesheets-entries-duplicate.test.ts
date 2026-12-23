@@ -177,7 +177,7 @@ function makeEm(world: World, entities: Entities) {
   return em
 }
 
-type CtxOptions = { manageAll?: boolean; settings?: Record<string, unknown> }
+type CtxOptions = { manageAll?: boolean; seesRates?: boolean; settings?: Record<string, unknown> }
 
 /**
  * Unlike the lock-gate harness, this bus DISPATCHES `.create` to the registered
@@ -211,7 +211,9 @@ function makeCtx(em: unknown, loaded: Loaded, options: CtxOptions = {}) {
         if (name === 'moduleConfigService') return configService
         if (name === 'rbacService') {
           return {
-            userHasAllFeatures: async () => options.manageAll ?? true,
+            userHasAllFeatures: async (_userId: string, required: string[]) => (
+              required.includes('staff.timesheets.rates.view') ? options.seesRates ?? true : options.manageAll ?? true
+            ),
             getGrantedFeatures: async () => [],
           }
         }
@@ -253,6 +255,18 @@ describe('staff timesheets duplicate command (T4.4 / US-D6)', () => {
     // Tags reach the tag command, never the junction table.
     const assign = busCalls.find((call) => call.commandId.includes('tags'))
     expect(assign?.input).toMatchObject({ timeEntryId: COPY_ID, tagIds: [TAG_ONE, TAG_TWO] })
+  })
+
+  it.each([true, false])('carries the stored rate onto the copy when the caller sees rates: %p', async (seesRates) => {
+    const loaded = await loadCommands()
+    const world: World = { entries: [entryRow({ rateOverrideAmount: '260.0000' })], created: [] }
+    const em = makeEm(world, loaded.entities)
+    const { ctx } = makeCtx(em, loaded, { manageAll: false, seesRates })
+
+    await loaded.duplicate.execute({ id: ENTRY_ID, rateOverrideAmount: 999 }, ctx)
+
+    expect(world.created).toHaveLength(1)
+    expect(world.created[0]).toMatchObject({ rateOverrideAmount: '260.0000', rateCurrencyCode: 'PLN' })
   })
 
   it('applies the date and durationMinutes overrides in one call (US-D6)', async () => {
