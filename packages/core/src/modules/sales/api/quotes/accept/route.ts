@@ -35,7 +35,6 @@ import { notificationTypes } from '../../../notifications'
 import { resolveNotificationService } from '../../../../notifications/lib/notificationService'
 import { buildFeatureNotificationFromType } from '../../../../notifications/lib/notificationBuilder'
 import { createLogger } from '@open-mercato/shared/lib/logger'
-import { reportTelemetryError } from '@open-mercato/shared/lib/telemetry/runtime'
 import { getCommandInterceptorHttpRejection } from '@open-mercato/shared/lib/commands/errors'
 import { getTelemetryRuntime, reportTelemetryError } from '@open-mercato/shared/lib/telemetry/runtime'
 
