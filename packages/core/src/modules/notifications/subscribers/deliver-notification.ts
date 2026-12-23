@@ -48,6 +48,7 @@ const resolveRecipient = async (
   const where: Partial<User> & { deletedAt?: null } = {
     id: notification.recipientUserId,
     tenantId: notification.tenantId,
+    isConfirmed: true,
     deletedAt: null,
   }
   if (notification.organizationId) {

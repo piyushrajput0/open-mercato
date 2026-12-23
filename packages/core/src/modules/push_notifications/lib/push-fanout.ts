@@ -12,6 +12,7 @@ import {
   resolveNotificationCopy,
   type NotificationCopySource,
 } from '@open-mercato/core/modules/notifications/lib/notificationCopy'
+import { isActiveNotificationRecipient } from '@open-mercato/core/modules/notifications/lib/notificationRecipients'
 import { enqueuePushDelivery } from './queue'
 
 const logger = createLogger('push_notifications')
@@ -189,6 +190,7 @@ export async function fanOutPushDeliveries(args: FanOutPushDeliveriesArgs): Prom
   if (rows.length === 0) return { enqueued: 0 }
 
   const db = em.getKysely<any>()
+  if (!(await isActiveNotificationRecipient(db, tenantId, userId))) return { enqueued: 0 }
   const inserted = (await db
     .insertInto('push_notification_deliveries')
     .values(rows)

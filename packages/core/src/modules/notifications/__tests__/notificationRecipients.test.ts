@@ -2,6 +2,7 @@ import {
   getRecipientUserIdsForFeature,
   getRecipientUserIdsForRole,
   getScopedNotificationRecipientUserIds,
+  isActiveNotificationRecipient,
 } from '../lib/notificationRecipients'
 
 function createQuery(rows: unknown[] = []) {
@@ -63,6 +64,7 @@ describe('getScopedNotificationRecipientUserIds', () => {
     expect(query.innerJoin).toHaveBeenCalledWith('roles', 'user_roles.role_id', 'roles.id')
     expect(query.where).toHaveBeenCalledWith('roles.deleted_at', 'is', null)
     expect(query.where).toHaveBeenCalledWith('roles.tenant_id', '=', 'tenant-1')
+    expect(query.where).toHaveBeenCalledWith('users.is_confirmed', '=', true)
   })
 
   it('requires live roles and links when resolving feature recipients', async () => {
@@ -80,5 +82,32 @@ describe('getScopedNotificationRecipientUserIds', () => {
     expect(roleAclQuery.where).toHaveBeenCalledWith('user_roles.deleted_at', 'is', null)
     expect(roleAclQuery.where).toHaveBeenCalledWith('roles.deleted_at', 'is', null)
     expect(roleAclQuery.where).toHaveBeenCalledWith('roles.tenant_id', '=', 'tenant-1')
+  })
+
+  it('leaves deactivated users out of both feature recipient lookups', async () => {
+    const userAclQuery = createQuery([])
+    const roleAclQuery = createQuery([])
+    const db = {
+      selectFrom: jest.fn((table: string) => table === 'user_acls' ? userAclQuery : roleAclQuery),
+    }
+
+    await getRecipientUserIdsForFeature(db as never, 'tenant-1', 'documents.view')
+
+    expect(userAclQuery.where).toHaveBeenCalledWith('users.is_confirmed', '=', true)
+    expect(roleAclQuery.where).toHaveBeenCalledWith('users.is_confirmed', '=', true)
+  })
+
+  it('reports whether a recipient is still active in the tenant', async () => {
+    const activeQuery = createQuery([{ user_id: 'user-1' }])
+    await expect(isActiveNotificationRecipient({ selectFrom: jest.fn(() => activeQuery) } as never, 'tenant-1', 'user-1'))
+      .resolves.toBe(true)
+    expect(activeQuery.where).toHaveBeenCalledWith('users.id', '=', 'user-1')
+    expect(activeQuery.where).toHaveBeenCalledWith('users.tenant_id', '=', 'tenant-1')
+    expect(activeQuery.where).toHaveBeenCalledWith('users.deleted_at', 'is', null)
+    expect(activeQuery.where).toHaveBeenCalledWith('users.is_confirmed', '=', true)
+
+    const inactiveQuery = createQuery([])
+    await expect(isActiveNotificationRecipient({ selectFrom: jest.fn(() => inactiveQuery) } as never, 'tenant-1', 'user-1'))
+      .resolves.toBe(false)
   })
 })

@@ -62,7 +62,12 @@ describeWithPostgres('notification recipient scope against PostgreSQL', () => {
     em.create(RoleAcl, { tenantId, role, organizationsJson: [parentId], featuresJson: [feature] })
     em.create(RoleAcl, { tenantId, role: globalRole, organizationsJson: null, featuresJson: [feature] })
     em.create(UserAcl, { tenantId, user: denied, organizationsJson: [otherOrgId], featuresJson: [feature] })
-    for (const user of [local, ancestor, global, denied, foreign]) em.create(UserRole, { user, role })
+    const deactivated = createUser('deactivated', tenantId, organizationId)
+    deactivated.isConfirmed = false
+    const deactivatedDirect = createUser('deactivated-direct', tenantId, organizationId)
+    deactivatedDirect.isConfirmed = false
+    em.create(UserAcl, { tenantId, user: deactivatedDirect, organizationsJson: [organizationId], featuresJson: [feature] })
+    for (const user of [local, ancestor, global, denied, foreign, deactivated]) em.create(UserRole, { user, role })
     em.create(UserRole, { user: global, role: globalRole })
     await em.flush()
 

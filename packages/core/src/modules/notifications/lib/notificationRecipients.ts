@@ -56,6 +56,25 @@ export async function getScopedNotificationRecipientUserIds(
   return users.map((user) => user.user_id)
 }
 
+/** Whether the user can still sign in. Deleted and deactivated users must not receive mail or push. */
+export async function isActiveNotificationRecipient(
+  db: Kysely<any>,
+  tenantId: string,
+  recipientUserId: string,
+): Promise<boolean> {
+  const builder: any = db
+  const users = await builder
+    .selectFrom('users')
+    .where('users.id', '=', recipientUserId)
+    .where('users.deleted_at', 'is', null)
+    .where('users.is_confirmed', '=', true)
+    .where('users.tenant_id', '=', tenantId)
+    .select('users.id as user_id')
+    .execute() as Array<{ user_id: string }>
+
+  return users.length > 0
+}
+
 export async function getRecipientUserIdsForRole(
   db: Kysely<any>,
   tenantId: string,
@@ -71,6 +90,7 @@ export async function getRecipientUserIdsForRole(
     .where('roles.deleted_at', 'is', null)
     .where('roles.tenant_id', '=', tenantId)
     .where('users.deleted_at', 'is', null)
+    .where('users.is_confirmed', '=', true)
     .where('users.tenant_id', '=', tenantId)
     .select('users.id as user_id')
     .execute() as Array<{ user_id: string }>
@@ -92,6 +112,7 @@ export async function getRecipientUserIdsForFeature(
     .where('user_acls.tenant_id', '=', tenantId)
     .where('user_acls.deleted_at', 'is', null)
     .where('users.deleted_at', 'is', null)
+    .where('users.is_confirmed', '=', true)
     .where('users.tenant_id', '=', tenantId)
     .select([
       'users.id as user_id',
@@ -113,6 +134,7 @@ export async function getRecipientUserIdsForFeature(
     .where('roles.tenant_id', '=', tenantId)
     .where('user_roles.deleted_at', 'is', null)
     .where('users.deleted_at', 'is', null)
+    .where('users.is_confirmed', '=', true)
     .where('users.tenant_id', '=', tenantId)
     .select([
       'users.id as user_id',

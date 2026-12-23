@@ -22,7 +22,7 @@ function fixture(count = 8) {
   const tenantId = 'tenant-a'
   const organizationId = 'org-a'
   const users = Array.from({ length: count }, (_, index) => ({
-    id: `user-${index}`, tenantId, organizationId, deletedAt: null,
+    id: `user-${index}`, tenantId, organizationId, isConfirmed: true, deletedAt: null,
   }))
   const roles = users.map((user, index) => ({ id: `role-${index}`, tenantId, deletedAt: null }))
   const roleAcls = roles.map((role, index) => ({
@@ -70,6 +70,15 @@ test('nullable feature filtering preserves scoped wildcard, direct override and 
   expect(canonical).not.toContain('user-1')
   expect(canonical).not.toContain('user-2')
   expect(canonical).not.toContain('user-6')
+})
+
+test('recipient filters leave out deactivated users', async () => {
+  const { service, users, tenantId, organizationId } = fixture()
+  const scope = { tenantId, organizationId }
+  expect(await service.filterUsersByOrganizationAccess(['user-0', 'user-7'], scope)).toEqual(['user-0', 'user-7'])
+  users[0].isConfirmed = false
+  expect(await service.filterUsersByOrganizationAccess(['user-0', 'user-7'], scope)).toEqual(['user-7'])
+  expect(await service.filterUsersByOrganizationFeatures(['user-0', 'user-7'], scope, ['customers.people.view'])).toEqual(['user-7'])
 })
 
 test('tenant-scoped batch rejects foreign principals and uses a constant number of statements', async () => {

@@ -192,6 +192,36 @@ describe('deliver notification subscriber', () => {
     )
   })
 
+  it('sends no email when the recipient account is deactivated', async () => {
+    resolveNotificationDeliveryConfig.mockResolvedValue(baseConfig)
+    resolveNotificationPanelUrl.mockReturnValue('https://app.example.com/backend/notifications')
+    getNotificationDeliveryStrategies.mockReturnValue([emailDeliveryStrategy])
+    const deactivatedUser = { isConfirmed: false, email: 'user@example.com', name: 'User' }
+    findOneWithDecryption
+      .mockResolvedValueOnce(notification)
+      .mockImplementationOnce(async (_em: unknown, _entity: unknown, where: { isConfirmed?: boolean }) => (
+        where.isConfirmed === true && !deactivatedUser.isConfirmed ? null : deactivatedUser
+      ))
+
+    const { default: handle } = await import('../subscribers/deliver-notification')
+    await handle(
+      {
+        notificationId: notification.id,
+        recipientUserId: notification.recipientUserId,
+        tenantId: notification.tenantId,
+        organizationId: null,
+      },
+      {
+        resolve: (name: string) => {
+          if (name === 'em') return {}
+          throw new Error(`Missing dependency: ${name}`)
+        },
+      },
+    )
+
+    expect(sendEmail).not.toHaveBeenCalled()
+  })
+
   it('executes enabled custom delivery strategies', async () => {
     const customStrategy: NotificationDeliveryStrategy = {
       id: 'webhook',

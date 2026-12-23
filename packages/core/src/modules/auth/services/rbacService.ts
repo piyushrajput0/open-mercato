@@ -1242,7 +1242,7 @@ export class RbacService {
       // Use a fresh identity map so this authorization batch reads persisted ACLs independently of the caller.
       const em = this.em.fork()
       const users = await findWithDecryption(em, User, {
-        id: { $in: userIds }, tenantId, deletedAt: null,
+        id: { $in: userIds }, tenantId, isConfirmed: true, deletedAt: null,
       }, { fields: ['id'] }, scope)
       const ownedIds = users.map((user) => user.id)
       if (ownedIds.length === 0) return []

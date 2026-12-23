@@ -1,5 +1,6 @@
 import { findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { resolveNotificationCopy } from '@open-mercato/core/modules/notifications/lib/notificationCopy'
+import { isActiveNotificationRecipient } from '@open-mercato/core/modules/notifications/lib/notificationRecipients'
 import { enqueuePushDelivery } from '../queue'
 import { fanOutPushDeliveries } from '../push-fanout'
 
@@ -9,6 +10,10 @@ jest.mock('@open-mercato/shared/lib/encryption/find', () => ({
 
 jest.mock('@open-mercato/core/modules/notifications/lib/notificationCopy', () => ({
   resolveNotificationCopy: jest.fn(async () => ({ title: 'translated-title', body: 'translated-body' })),
+}))
+
+jest.mock('@open-mercato/core/modules/notifications/lib/notificationRecipients', () => ({
+  isActiveNotificationRecipient: jest.fn(async () => true),
 }))
 
 jest.mock('../queue', () => ({
@@ -29,6 +34,7 @@ function decodePayload(row: Record<string, unknown>): { title?: string; body?: s
 
 const findWithDecryptionMock = findWithDecryption as jest.MockedFunction<typeof findWithDecryption>
 const resolveCopyMock = resolveNotificationCopy as jest.MockedFunction<typeof resolveNotificationCopy>
+const isActiveRecipientMock = isActiveNotificationRecipient as jest.MockedFunction<typeof isActiveNotificationRecipient>
 const enqueueMock = enqueuePushDelivery as jest.MockedFunction<typeof enqueuePushDelivery>
 
 const TENANT = '00000000-0000-0000-0000-000000000001'
@@ -126,6 +132,8 @@ beforeEach(() => {
   findWithDecryptionMock.mockReset()
   findWithDecryptionMock.mockResolvedValue([])
   resolveCopyMock.mockClear()
+  isActiveRecipientMock.mockReset()
+  isActiveRecipientMock.mockResolvedValue(true)
   enqueueMock.mockReset()
   enqueueMock.mockResolvedValue('job-id')
 })
@@ -144,6 +152,19 @@ describe('fanOutPushDeliveries', () => {
     findWithDecryptionMock.mockResolvedValue([])
     const result = await fanOutPushDeliveries({ em: em as never, resolve, ...baseArgs })
     expect(result).toEqual({ enqueued: 0 })
+    expect(enqueueMock).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing to the devices of a deactivated user', async () => {
+    const { em, created } = makeEm([makeChannel()])
+    findWithDecryptionMock.mockResolvedValue([makeDevice()] as never)
+    isActiveRecipientMock.mockResolvedValue(false)
+
+    const result = await fanOutPushDeliveries({ em: em as never, resolve, ...baseArgs })
+
+    expect(isActiveRecipientMock).toHaveBeenCalledWith(expect.anything(), TENANT, 'user-1')
+    expect(result).toEqual({ enqueued: 0 })
+    expect(created).toHaveLength(0)
     expect(enqueueMock).not.toHaveBeenCalled()
   })
 

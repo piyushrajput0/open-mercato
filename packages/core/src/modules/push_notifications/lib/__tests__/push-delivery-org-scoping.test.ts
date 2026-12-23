@@ -17,6 +17,10 @@ import { getNotificationType } from '@open-mercato/core/modules/notifications/li
 import { enqueuePushDelivery } from '../queue'
 import { mobilePushDeliveryStrategy } from '../push-delivery-strategy'
 
+jest.mock('@open-mercato/core/modules/notifications/lib/notificationRecipients', () => ({
+  isActiveNotificationRecipient: jest.fn(async () => true),
+}))
+
 jest.mock('@open-mercato/core/modules/notifications/lib/notification-type-registry', () => ({
   getNotificationType: jest.fn(),
 }))
