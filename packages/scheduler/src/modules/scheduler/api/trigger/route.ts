@@ -7,7 +7,8 @@ import type { CommandBus, CommandRuntimeContext } from '@open-mercato/shared/lib
 import { getCommandInterceptorHttpRejection, isCommandInterceptorError } from '@open-mercato/shared/lib/commands/errors'
 import { isCrudHttpError } from '@open-mercato/shared/lib/crud/errors'
 import { crudHttpErrorResponse } from '@open-mercato/shared/lib/crud/http-error-response'
-import { toRouteErrorResponse } from '@open-mercato/shared/lib/crud/route-error-response'
+import { resolveRequestId } from '@open-mercato/shared/lib/crud/route-error-response'
+import { getTelemetryRuntime } from '@open-mercato/shared/lib/telemetry/runtime'
 import { scheduleTriggerSchema } from '../../data/validators.js'
 import type { TriggerScheduleResult } from '../../commands/trigger.js'
 import type { ScheduleTriggerInput } from '../../data/validators.js'
@@ -119,15 +120,19 @@ export async function POST(req: NextRequest) {
     // The action log is written after the enqueue, and the bus does not guard that
     // write, so a failing audit store surfaces here with the job already queued.
     // Record it loudly: the run stays traceable even when its entry was lost.
-    logger.error('Manual trigger failed', { err: error })
-    return toRouteErrorResponse(error, {
-      request: req,
+    // A database outage answers 400 too, because a 503 with Retry-After would ask
+    // the caller to queue the same job again.
+    const requestId = resolveRequestId(req)
+    logger.error('Manual trigger failed', { err: error, requestId })
+    getTelemetryRuntime()?.reportError(error, {
       module: 'scheduler',
       code: 'scheduler.manual_trigger_failed',
-      status: 400,
-      translate,
-      body: () => ({ error: translate('scheduler.error.trigger_failed', 'Failed to trigger schedule') }),
+      attributes: { requestId },
     })
+    return NextResponse.json(
+      { error: translate('scheduler.error.trigger_failed', 'Failed to trigger schedule'), requestId },
+      { status: 400, headers: { 'x-request-id': requestId } },
+    )
   }
 }
 

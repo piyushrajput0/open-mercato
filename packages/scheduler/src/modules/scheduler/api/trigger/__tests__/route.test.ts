@@ -174,4 +174,14 @@ describe('POST /api/scheduler/trigger', () => {
     expect(await response.json()).toEqual({ error: 'Failed to trigger schedule', requestId: expect.any(String) })
     expect(reportErrorMock).toHaveBeenCalledWith(auditError, expect.objectContaining({ module: 'scheduler' }))
   })
+
+  it('does not ask the caller to send again when the database fails after the enqueue', async () => {
+    commandBusExecuteMock.mockRejectedValue(Object.assign(new Error('connection lost'), { code: '08006' }))
+
+    const response = await POST(request())
+
+    expect(response.status).toBe(400)
+    expect(response.headers.get('Retry-After')).toBeNull()
+    expect(await response.json()).toEqual({ error: 'Failed to trigger schedule', requestId: expect.any(String) })
+  })
 })
