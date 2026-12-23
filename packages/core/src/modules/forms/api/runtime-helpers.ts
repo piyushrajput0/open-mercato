@@ -8,7 +8,7 @@ import { SubmissionServiceError, isSubmissionServiceError } from '../services/su
 import { DistributionServiceError, isDistributionServiceError } from '../services/distribution-service'
 import { readEmbedSettings } from '../lib/embed-frame-policy'
 import { getPublicClientIp } from './public/rate-limit'
-import type { CompiledFormVersion } from '../services/form-version-compiler'
+import { isFormCompilationError, type CompiledFormVersion } from '../services/form-version-compiler'
 import type {
   Form,
   FormDistribution,
@@ -34,6 +34,12 @@ export async function mapSubmissionError(error: unknown): Promise<NextResponse> 
     return NextResponse.json(
       { error: error.code, message: error.message, details: error.details ?? null },
       { status: error.httpStatus },
+    )
+  }
+  if (isFormCompilationError(error)) {
+    return NextResponse.json(
+      { error: 'INVALID_FORM_SCHEMA', code: error.code, message: error.message },
+      { status: 422 },
     )
   }
   const message = error instanceof Error ? error.message : 'Unknown error'
