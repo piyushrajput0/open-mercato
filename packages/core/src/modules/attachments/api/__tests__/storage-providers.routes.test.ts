@@ -547,6 +547,59 @@ describe('storage-providers HTTP API routes', () => {
     })
   })
 
+  describe('Content type of served objects', () => {
+    async function uploadPublicFile(file: File) {
+      const form = new FormData()
+      form.append('namespace', 'assets')
+      form.append('visibility', 'public')
+      form.append('file', file)
+      const response = await postObject(
+        new Request('http://localhost/api/storage-providers/local/objects', { method: 'POST', body: form }),
+        { params: { provider: 'local' } },
+      )
+      expect(response.status).toBe(201)
+      return (await response.json()) as { key: string; publicUrl: string }
+    }
+
+    async function fetchPublicly(publicUrl: string) {
+      const [, , , , token, slug] = publicUrl.split('/')
+      return getPublicObject(new Request(`http://localhost${publicUrl}`), { params: { token, slug } })
+    }
+
+    function download(key: string, query = '') {
+      return downloadObject(
+        new Request(`http://localhost/api/storage-providers/local/objects/download?key=${encodeURIComponent(key)}${query}`),
+        { params: { provider: 'local' } },
+      )
+    }
+
+    it('never serves an uploaded script as JavaScript', async () => {
+      const uploaded = await uploadPublicFile(new File(['export const value = 1'], 'lib.mjs', { type: 'text/javascript' }))
+
+      const responses = [
+        await fetchPublicly(uploaded.publicUrl),
+        await download(uploaded.key),
+        await download(uploaded.key, '&download=false'),
+      ]
+      for (const response of responses) {
+        expect(response.status).toBe(200)
+        expect(response.headers.get('content-type')).toBe('application/octet-stream')
+        expect(response.headers.get('content-disposition')).toMatch(/^attachment;/)
+      }
+    })
+
+    it('still serves an image inline with its own type', async () => {
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+      const uploaded = await uploadPublicFile(new File([pngBytes], 'logo.png', { type: 'image/png' }))
+
+      const responses = [await fetchPublicly(uploaded.publicUrl), await download(uploaded.key, '&download=false')]
+      for (const response of responses) {
+        expect(response.headers.get('content-type')).toBe('image/png')
+        expect(response.headers.get('content-disposition')).toMatch(/^inline;/)
+      }
+    })
+  })
+
   describe('Signed URLs & fenced signed upload relay', () => {
     it('returns 501 for local provider without signedUrls capability', async () => {
       const res = await postSignedUrl(

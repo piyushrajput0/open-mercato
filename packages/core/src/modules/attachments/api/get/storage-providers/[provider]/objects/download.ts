@@ -86,14 +86,14 @@ export async function GET(req: Request, ctx: RouteContext) {
       key: parsed.data.key,
       namespace: parsed.data.namespace,
     })
-    const safeMimeType = detectAttachmentMimeType(buffer, fileName, contentType ?? null)
-    const disposition: 'attachment' | 'inline' =
-      !forceDownload && canRenderInlineAttachment(safeMimeType) ? 'inline' : 'attachment'
+    const detectedMimeType = detectAttachmentMimeType(buffer, fileName, contentType ?? null)
+    const canRenderInline = canRenderInlineAttachment(detectedMimeType)
+    const disposition: 'attachment' | 'inline' = !forceDownload && canRenderInline ? 'inline' : 'attachment'
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
-        'Content-Type': safeMimeType,
+        'Content-Type': canRenderInline ? detectedMimeType : 'application/octet-stream',
         'Content-Length': String(buffer.length),
         'Content-Disposition': buildAttachmentContentDisposition(fileName, disposition),
         'X-Content-Type-Options': 'nosniff',

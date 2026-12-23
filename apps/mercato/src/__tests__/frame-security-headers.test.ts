@@ -73,6 +73,8 @@ const sandboxedFilePaths = [
   '/api/staff/portal/support-tickets/11111111-1111-4111-8111-111111111111/attachments',
   '/api/warranty_claims/portal/attachments',
   '/api/storage-providers/s3/download',
+  '/api/storage-providers/local/objects/download',
+  '/api/storage-providers/public/signed-token/lib.mjs',
 ]
 
 function frameAncestorsOf(rules: HeaderRule[]): string | undefined {

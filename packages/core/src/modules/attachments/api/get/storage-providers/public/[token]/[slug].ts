@@ -86,8 +86,9 @@ export async function GET(_req: Request, ctx: RouteContext) {
 
     const { buffer, contentType } = await driver.read(namespace, payload.k)
     const fileName = slug || payload.n || path.posix.basename(payload.k)
-    const safeMimeType = detectAttachmentMimeType(buffer, fileName, contentType ?? payload.c ?? null)
-    const disposition: 'inline' | 'attachment' = canRenderInlineAttachment(safeMimeType) ? 'inline' : 'attachment'
+    const detectedMimeType = detectAttachmentMimeType(buffer, fileName, contentType ?? payload.c ?? null)
+    const canRenderInline = canRenderInlineAttachment(detectedMimeType)
+    const disposition: 'inline' | 'attachment' = canRenderInline ? 'inline' : 'attachment'
     const remainingSeconds =
       typeof payload.exp === 'number'
         ? Math.max(0, Math.min(86400, payload.exp - Math.floor(Date.now() / 1000)))
@@ -102,7 +103,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
-        'Content-Type': safeMimeType,
+        'Content-Type': canRenderInline ? detectedMimeType : 'application/octet-stream',
         'Content-Length': String(buffer.length),
         'Content-Disposition': buildAttachmentContentDisposition(fileName, disposition),
         'X-Content-Type-Options': 'nosniff',
