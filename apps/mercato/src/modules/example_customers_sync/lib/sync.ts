@@ -297,6 +297,20 @@ async function loadExampleTodoSnapshot(
   }
 }
 
+async function wasExampleTodoDeleted(
+  em: EntityManager,
+  scope: ExampleCustomersSyncScope,
+  todoId: string,
+): Promise<boolean> {
+  const deletedTodos = await em.count(Todo, {
+    id: todoId,
+    tenantId: scope.tenantId,
+    organizationId: scope.organizationId,
+    deletedAt: { $ne: null },
+  })
+  return deletedTodos > 0
+}
+
 async function deleteMappedExampleTodo(params: {
   container: ContainerLike
   scope: ExampleCustomersSyncScope
@@ -476,10 +490,11 @@ export async function syncCustomerInteractionToExampleTodo(
       }
     }
 
+    const isTodoIdTaken = await wasExampleTodoDeleted(em, scope, interaction.id)
     try {
       const createResult = await commandBus.execute<Record<string, unknown>, Todo>('example.todos.create', {
         input: {
-          id: interaction.id,
+          ...(isTodoIdTaken ? {} : { id: interaction.id }),
           title,
           is_done: interaction.status === 'done',
           ...(Object.keys(customValues).length > 0 ? { customValues } : {}),
@@ -622,22 +637,7 @@ export async function syncExampleTodoToCanonicalInteraction(
     }
 
     todo = await loadExampleTodoSnapshot(em, scope, mapping.todoId)
-    if (!todo) {
-      try {
-        await commandBus.execute<Record<string, unknown>, { interactionId: string }>('customers.interactions.delete', {
-          input: { body: { id: mapping.interactionId } },
-          ctx: commandContext,
-          metadata: commandMetadata,
-        })
-      } catch (error) {
-        if (!isNotFoundError(error)) throw error
-      }
-      const deleted = await deleteExampleCustomerInteractionMapping(em, mapping)
-      if (deleted) {
-        await emitMappingEvent('example_customers_sync.mapping.deleted', mapping)
-      }
-      return
-    }
+    if (!todo) return
 
     const interaction = await reader.findInteractionStatus(em, scope, mapping.interactionId)
     if (!interaction) {

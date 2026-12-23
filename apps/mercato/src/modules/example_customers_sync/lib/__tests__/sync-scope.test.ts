@@ -3,12 +3,19 @@ const findMappingByTodoId = jest.fn()
 const findMappingByInteractionId = jest.fn()
 const userHasAllFeatures = jest.fn(async (..._args: unknown[]) => true)
 const deleteExampleCustomerInteractionMapping = jest.fn(async (..._args: unknown[]) => true)
+const upsertExampleCustomerInteractionMapping = jest.fn(async (_em: unknown, input: Record<string, unknown>) => ({
+  mapping: { id: 'mapping-1', ...input },
+  created: false,
+}))
 
 jest.mock('../toggles', () => ({
   resolveExampleCustomersSyncFlags: jest.fn(async () => ({ enabled: true, bidirectional: true })),
 }))
 
 jest.mock('../mappings', () => ({
+  buildExampleTodoCustomValuesFromInteraction: () => ({}),
+  upsertExampleCustomerInteractionMapping: (em: unknown, input: Record<string, unknown>) =>
+    upsertExampleCustomerInteractionMapping(em, input),
   findMappingByTodoId: (...args: unknown[]) => findMappingByTodoId(...args),
   findMappingByInteractionId: (...args: unknown[]) => findMappingByInteractionId(...args),
   deleteExampleCustomerInteractionMapping: (...args: unknown[]) =>
@@ -29,6 +36,7 @@ jest.mock('../../events', () => ({
   emitExampleCustomersSyncEvent: jest.fn(async () => undefined),
 }))
 
+import { CrudHttpError } from '@open-mercato/shared/lib/crud/errors'
 import {
   reconcileLegacyExampleTodoLinks,
   syncCustomerInteractionToExampleTodo,
@@ -54,8 +62,10 @@ function makeUnregisteredError(name: string) {
 }
 
 function makeContainer(reader?: ReturnType<typeof makeReader>) {
-  const entityManager: { fork: jest.Mock; flush: jest.Mock } = {
+  const entityManager: { fork: jest.Mock; findOne: jest.Mock; count: jest.Mock; flush: jest.Mock } = {
     fork: jest.fn(() => entityManager),
+    findOne: jest.fn(async () => null),
+    count: jest.fn(async () => 0),
     flush: jest.fn(async () => undefined),
   }
   return {
@@ -143,6 +153,57 @@ describe('example customers sync worker scope', () => {
       syncStatus: 'error',
       lastError: 'The user who changed the todo may not manage customer interactions',
     })
+  })
+
+  it('leaves the removal of the customer task to the delete event when an updated todo is already gone', async () => {
+    findMappingByTodoId.mockResolvedValue({ interactionId: 'interaction-1', todoId: 'todo-1', ...scope })
+
+    await syncExampleTodoToCanonicalInteraction(makeContainer(makeReader()), {
+      eventId: 'example.todo.updated',
+      todoId: 'todo-1',
+      actorUserId: 'user-1',
+      ...scope,
+    })
+
+    expect(execute).not.toHaveBeenCalled()
+    expect(deleteExampleCustomerInteractionMapping).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a new id when a deleted todo still holds the task id', 1, undefined],
+    ['the task id when it is free', 0, 'interaction-1'],
+  ])('creates the missing todo again with %s', async (_name, deletedTodos, expectedId) => {
+    const reader = makeReader()
+    reader.loadInteractionSnapshot.mockResolvedValue({
+      id: 'interaction-1',
+      interactionType: 'task',
+      status: 'planned',
+      source: null,
+      title: 'Call back',
+      body: null,
+      priority: null,
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      customValues: null,
+    } as never)
+    findMappingByInteractionId.mockResolvedValue({ interactionId: 'interaction-1', todoId: 'interaction-1', ...scope })
+    const container = makeContainer(reader)
+    container.entityManager.count.mockResolvedValue(deletedTodos)
+    execute.mockRejectedValueOnce(new CrudHttpError(404, { error: 'Todo not found' }))
+    execute.mockResolvedValueOnce({ result: { id: 'todo-2' } } as never)
+
+    await syncCustomerInteractionToExampleTodo(container, {
+      eventId: 'customers.interaction.updated',
+      interactionId: 'interaction-1',
+      ...scope,
+    })
+
+    const [commandId, options] = execute.mock.calls[1] as unknown as [string, { input: { id?: string } }]
+    expect(commandId).toBe('example.todos.create')
+    expect(options.input.id).toBe(expectedId)
+    expect(upsertExampleCustomerInteractionMapping).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ interactionId: 'interaction-1', todoId: 'todo-2', syncStatus: 'synced' }),
+    )
   })
 
   it('does not create a customer task from a legacy link for an actor who may not manage it', async () => {
