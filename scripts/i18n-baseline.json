@@ -1122,7 +1122,7 @@
         "empty": []
       },
       "sales": {
-        "count": 16,
+        "count": 15,
         "identical": [
           "sales.documents.adjustments.codePlaceholder",
           "sales.documents.detail.adjustments.codePlaceholder",
@@ -1138,7 +1138,6 @@
           "sales.documents.items.table.status",
           "sales.documents.items.uomPreviewTemplate",
           "sales.documents.payments.status",
-          "sales.quotes.accept.adminEmail.footer",
           "sales.quotes.email.footer"
         ],
         "short": [],
@@ -3529,7 +3528,7 @@
         "empty": []
       },
       "sales": {
-        "count": 17,
+        "count": 16,
         "identical": [
           "sales.channels.form.groups.general",
           "sales.config.statuses.dialog.colorLabel",
@@ -3541,7 +3540,6 @@
           "sales.documents.items.table.total",
           "sales.documents.items.uomPreviewTemplate",
           "sales.orders.form.general",
-          "sales.quotes.accept.adminEmail.footer",
           "sales.quotes.email.footer",
           "sales.quotes.email.total",
           "sales.quotes.form.general",
@@ -8041,7 +8039,7 @@
         "empty": []
       },
       "sales": {
-        "count": 73,
+        "count": 72,
         "identical": [
           "sales.audit.delivery-windows.create",
           "sales.audit.delivery-windows.delete",
@@ -8074,7 +8072,6 @@
           "sales.documents.items.table.status",
           "sales.documents.items.uomPreviewTemplate",
           "sales.documents.payments.status",
-          "sales.quotes.accept.adminEmail.footer",
           "sales.quotes.email.footer",
           "sales.returns.notes.placeholder",
           "sales.returns.reason.placeholder",
@@ -11267,7 +11264,7 @@
         "empty": []
       },
       "sales": {
-        "count": 9,
+        "count": 8,
         "identical": [
           "sales.documents.adjustments.codePlaceholder",
           "sales.documents.detail.adjustments.codePlaceholder",
@@ -11275,7 +11272,6 @@
           "sales.documents.items.table.discountPercent",
           "sales.documents.items.table.markupAmount",
           "sales.documents.items.uomPreviewTemplate",
-          "sales.quotes.accept.adminEmail.footer",
           "sales.quotes.email.footer",
           "sales.workflows.commands.orders.update"
         ],

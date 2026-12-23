@@ -17,15 +17,17 @@ import { validateSameOriginMutationRequest } from './originGuard'
 import { hashAuthToken } from '../../../../auth/lib/tokenHash'
 import { SalesOrder, SalesQuote } from '../../../data/entities'
 import { quoteAcceptSchema } from '../../../data/validators'
-import { sendEmail } from '@open-mercato/shared/lib/email/send'
 import { resolveStatusEntryIdByValue } from '../../../lib/statusHelpers'
 import {
   createQuoteApprovalLookup,
   evaluateQuoteApprovalGate,
   resolveEffectiveTenantId,
 } from '../../../lib/publicQuoteTenantScope'
-import { QuoteAcceptedAdminEmail } from '../../../emails/QuoteAcceptedAdminEmail'
+import { notificationTypes } from '../../../notifications'
+import { resolveNotificationService } from '../../../../notifications/lib/notificationService'
+import { buildFeatureNotificationFromType } from '../../../../notifications/lib/notificationBuilder'
 import { createLogger } from '@open-mercato/shared/lib/logger'
+import { reportTelemetryError } from '@open-mercato/shared/lib/telemetry/runtime'
 import { getCommandInterceptorHttpRejection } from '@open-mercato/shared/lib/commands/errors'
 
 const logger = createLogger('sales')
@@ -51,6 +53,35 @@ type ConvertToOrderResult = {
 
 export const metadata = {
   POST: { requireAuth: false },
+}
+
+async function notifyStaffOfAcceptedQuote(
+  container: Awaited<ReturnType<typeof createRequestContainer>>,
+  quote: SalesQuote,
+  order: { orderId: string; orderNumber: string },
+): Promise<void> {
+  try {
+    const typeDef = notificationTypes.find((type) => type.type === 'sales.quote.accepted')
+    if (!typeDef) return
+    const notificationInput = buildFeatureNotificationFromType(typeDef, {
+      requiredFeature: 'sales.quotes.manage',
+      bodyVariables: { quoteNumber: quote.quoteNumber, orderNumber: order.orderNumber },
+      sourceEntityType: 'sales:order',
+      sourceEntityId: order.orderId,
+      linkHref: `/backend/sales/orders/${order.orderId}`,
+    })
+    await resolveNotificationService(container).createForFeature(notificationInput, {
+      tenantId: quote.tenantId,
+      organizationId: quote.organizationId ?? null,
+    })
+  } catch (err) {
+    logger.error('sales.quotes.accept staff notification failed', { err, orderId: order.orderId })
+    reportTelemetryError(err, {
+      module: 'sales',
+      code: 'sales.quote_accepted_notification_failed',
+      attributes: { orderId: order.orderId },
+    })
+  }
 }
 
 const quoteAcceptRateLimitConfig = readEndpointRateLimitConfig('SALES_QUOTES_ACCEPT', {
@@ -208,38 +239,7 @@ export async function POST(req: Request) {
     const order = await findOneWithDecryption(em, SalesOrder, { id: orderId, deletedAt: null }, {}, tenantScope)
     const orderNumber = order?.orderNumber ?? orderId
 
-    // Admin notification should not block acceptance.
-    const adminEmail = process.env.ADMIN_EMAIL || ''
-    if (adminEmail) {
-      try {
-        const appUrl = process.env.APP_URL || ''
-        const orderUrl = appUrl ? `${appUrl.replace(/\/$/, '')}/backend/sales/orders/${orderId}` : `/backend/sales/orders/${orderId}`
-
-        const copy = {
-          preview: translate('sales.quotes.accept.adminEmail.preview', 'Quote {quoteNumber} accepted', { quoteNumber: quote.quoteNumber }),
-          heading: translate('sales.quotes.accept.adminEmail.heading', 'Quote {quoteNumber} accepted', { quoteNumber: quote.quoteNumber }),
-          body: translate('sales.quotes.accept.adminEmail.body', 'The customer accepted quote {quoteNumber}. An order has been created: {orderNumber}.', {
-            quoteNumber: quote.quoteNumber,
-            orderNumber,
-          }),
-          cta: translate('sales.quotes.accept.adminEmail.cta', 'View order'),
-          footer: translate('sales.quotes.accept.adminEmail.footer', 'Open Mercato'),
-        }
-
-        await sendEmail({
-          to: adminEmail,
-          subject: translate('sales.quotes.accept.adminSubject', 'Quote {quoteNumber} accepted → Order {orderNumber}', {
-            quoteNumber: quote.quoteNumber,
-            orderNumber,
-          }),
-          react: QuoteAcceptedAdminEmail({ orderUrl, copy }),
-          tenantId: quote.tenantId,
-          organizationId: quote.organizationId,
-        })
-      } catch (err) {
-        logger.error('sales.quotes.accept.adminEmail failed', { err })
-      }
-    }
+    await notifyStaffOfAcceptedQuote(container, quote, { orderId, orderNumber })
 
     return NextResponse.json({ orderId, orderNumber })
   } catch (err) {

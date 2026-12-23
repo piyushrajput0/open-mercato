@@ -44,6 +44,27 @@ export const notificationTypes: NotificationTypeDefinition[] = [
     expiresAfterHours: 168, // 7 days
   },
   {
+    type: 'sales.quote.accepted',
+    // Ships without push — operators re-enable it per type from the Notification Delivery settings.
+    channels: ['in_app', 'email'],
+    module: 'sales',
+    titleKey: 'sales.notifications.quote.accepted.title',
+    bodyKey: 'sales.notifications.quote.accepted.body',
+    icon: 'check-circle',
+    severity: 'success',
+    actions: [
+      {
+        id: 'view',
+        labelKey: 'common.view',
+        variant: 'outline',
+        href: '/backend/sales/orders/{sourceEntityId}',
+        icon: 'external-link',
+      },
+    ],
+    linkHref: '/backend/sales/orders/{sourceEntityId}',
+    expiresAfterHours: 168, // 7 days
+  },
+  {
     type: 'sales.payment.received',
     // Ships without push — operators re-enable it per type from the Notification Delivery settings.
     channels: ['in_app', 'email'],

@@ -23,7 +23,7 @@ import {
 } from '@open-mercato/core/helpers/integration/communicationChannelsFixtures'
 
 export const integrationMeta = {
-  dependsOnModules: ['customers'],
+  dependsOnModules: ['customers', 'notifications'],
 }
 
 function extractQuoteToken(body: unknown): string {
@@ -87,10 +87,9 @@ test.describe('TC-SALES-EMAIL-001: Sales emails use system channel', () => {
     }
   })
 
-  test('quote send and quote accept admin notification dispatch through Communications Hub', async ({ request }) => {
+  test('quote send dispatches through Communications Hub and quote accept notifies the seller staff', async ({ request }) => {
     const token = await getAuthToken(request, 'admin')
     const scope = getTokenScope(token)
-    const adminEmail = process.env.ADMIN_EMAIL || 'ops@your-domain.com'
     const seedingAvailable = await isChannelSeedingAvailable(request, token)
     test.skip(!seedingAvailable, 'OM_ENABLE_TEST_CHANNEL_SEEDING is not enabled.')
 
@@ -194,15 +193,17 @@ test.describe('TC-SALES-EMAIL-001: Sales emails use system channel', () => {
       const acceptBody = await readJsonSafe<{ orderId?: string }>(accept)
       orderId = acceptBody?.orderId ?? null
 
-      const acceptedEmail = await waitForCapturedSystemEmail(
+      const notices = await apiRequest(
         request,
-        token,
-        (email) => email.metadata?.to === adminEmail && String(email.metadata?.subject ?? '').includes('accepted'),
-        { description: 'sales quote accepted admin email' },
+        'GET',
+        `/api/notifications?type=sales.quote.accepted&sourceEntityId=${encodeURIComponent(orderId ?? '')}&pageSize=10`,
+        { token },
       )
-      expect(acceptedEmail.scope.tenantId).toBe(scope.tenantId)
-      expect(acceptedEmail.scope.organizationId).toBe(scope.organizationId)
-      expect(acceptedEmail.content.bodyFormat).toBe('html')
+      expect(notices.status()).toBe(200)
+      const noticesBody = await readJsonSafe<{ items: Array<{ type: string; sourceEntityId?: string | null }> }>(notices)
+      expect(noticesBody?.items).toEqual([
+        expect.objectContaining({ type: 'sales.quote.accepted', sourceEntityId: orderId }),
+      ])
     } finally {
       await deleteSalesEntityIfExists(request, token, '/api/sales/orders', orderId)
       await deleteSalesEntityIfExists(request, token, '/api/sales/quotes', quoteId)

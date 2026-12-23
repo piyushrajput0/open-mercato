@@ -20,6 +20,8 @@ const mockInvalidateCrudCache = jest.fn()
 const mockCommandBus = { execute: jest.fn() }
 const mockRateLimiterService = { trustProxyDepth: 1, consume: jest.fn() }
 const mockApprovalService = { getApproval: jest.fn() }
+const mockNotificationService = { createForFeature: jest.fn() }
+const mockReportTelemetryError = jest.fn()
 const mockEm: Record<string, jest.Mock> = {
   fork: jest.fn(),
   findOne: jest.fn(),
@@ -46,6 +48,7 @@ jest.mock('@open-mercato/shared/lib/di/container', () => ({
       if (token === 'commandBus') return mockCommandBus
       if (token === 'em') return mockEm
       if (token === 'accessLogService') return null
+      if (token === 'notificationService') return mockNotificationService
       if (token === 'customerPurchaseApprovalService') {
         throw new Error('[test] the request-root approval service must not be used by quote acceptance')
       }
@@ -81,6 +84,7 @@ jest.mock('@open-mercato/core/modules/directory/utils/organizationScope', () => 
 }))
 
 jest.mock('@open-mercato/shared/lib/telemetry/runtime', () => ({
+  reportTelemetryError: (...args: unknown[]) => mockReportTelemetryError(...args),
   getTelemetryRuntime: jest.fn(() => ({ reportError: mockReportError })),
 }))
 
@@ -1126,6 +1130,71 @@ describe('accept - atomic conversion (fix: #1415, #2114)', () => {
     const [commandId, options] = mockCommandBus.execute.mock.calls[0]
     expect(commandId).toBe('sales.quotes.convert_to_order')
     expect(options.ctx.transactionalEm).toBe(trxSentinel)
+  })
+
+  describe('staff notice', () => {
+    const previousAdminEmail = process.env.ADMIN_EMAIL
+    const quote = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      tenantId: '00000000-0000-4000-8000-000000000000',
+      organizationId: '11111111-1111-4111-8111-111111111111',
+      quoteNumber: 'SQ-NOTICE-1',
+    }
+
+    beforeEach(() => {
+      process.env.ADMIN_EMAIL = 'operator@example.com'
+      mockEm.transactional = jest.fn(async (callback: (trx: any) => Promise<unknown>) => callback(mockEm)) as any
+      mockEm.findOne.mockImplementation(async (cls: any, where: any) => {
+        if (cls === SalesQuote) {
+          return where?.acceptanceToken
+            ? { ...quote, status: 'sent', statusEntryId: null, validUntil: new Date(Date.now() + 60_000), updatedAt: new Date() }
+            : null
+        }
+        if (cls === Dictionary) return { id: 'dict-1' }
+        if (cls === DictionaryEntry) return { id: 'entry-confirmed' }
+        if (cls === SalesOrder) return { id: quote.id, orderNumber: 'SO-NOTICE-1', deletedAt: null }
+        return null
+      })
+      mockCommandBus.execute.mockResolvedValue({ result: { orderId: quote.id } })
+    })
+
+    afterEach(() => {
+      if (previousAdminEmail === undefined) delete process.env.ADMIN_EMAIL
+      else process.env.ADMIN_EMAIL = previousAdminEmail
+    })
+
+    test('goes to the staff of the tenant that sent the quote, not to ADMIN_EMAIL', async () => {
+      const { sendEmail } = await import('@open-mercato/shared/lib/email/send')
+
+      const res = await acceptQuote(makeAcceptRequest({ token: ACCEPTANCE_TOKEN }))
+
+      expect(res.status).toBe(200)
+      expect(sendEmail).not.toHaveBeenCalled()
+      expect(mockNotificationService.createForFeature).toHaveBeenCalledTimes(1)
+      expect(mockNotificationService.createForFeature).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'sales.quote.accepted',
+          requiredFeature: 'sales.quotes.manage',
+          bodyVariables: { quoteNumber: 'SQ-NOTICE-1', orderNumber: 'SO-NOTICE-1' },
+          linkHref: `/backend/sales/orders/${quote.id}`,
+        }),
+        { tenantId: quote.tenantId, organizationId: quote.organizationId },
+      )
+    })
+
+    test('does not block the acceptance when it fails', async () => {
+      const failure = new Error('[test] notifications down')
+      mockNotificationService.createForFeature.mockRejectedValueOnce(failure)
+
+      const res = await acceptQuote(makeAcceptRequest({ token: ACCEPTANCE_TOKEN }))
+
+      expect(res.status).toBe(200)
+      await expect(res.json()).resolves.toEqual({ orderId: quote.id, orderNumber: 'SO-NOTICE-1' })
+      expect(mockReportTelemetryError).toHaveBeenCalledWith(
+        failure,
+        expect.objectContaining({ code: 'sales.quote_accepted_notification_failed' }),
+      )
+    })
   })
 })
 

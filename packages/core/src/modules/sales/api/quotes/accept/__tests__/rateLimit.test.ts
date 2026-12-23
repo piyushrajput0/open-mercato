@@ -22,11 +22,13 @@ jest.mock('@open-mercato/core/bootstrap', () => ({ getCachedRateLimiterService: 
 jest.mock('@open-mercato/shared/lib/auth/server', () => ({ getAuthFromRequest: async () => null }))
 jest.mock('@open-mercato/shared/lib/di/container', () => ({
   createRequestContainer: async () => ({
-    resolve: (name: string) => name === 'commandBus'
-      ? { execute: mockExecute }
-      : { fork: () => ({ transactional: async (operation: (trx: object) => unknown) =>
+    resolve: (name: string) => {
+      if (name === 'commandBus') return { execute: mockExecute }
+      if (name === 'notificationService') return { createForFeature: jest.fn() }
+      return { fork: () => ({ transactional: async (operation: (trx: object) => unknown) =>
         operation({ persist: jest.fn(), flush: mockFlush }),
-      }) },
+      }) }
+    },
   }),
 }))
 jest.mock('../../../../lib/statusHelpers', () => ({ resolveStatusEntryIdByValue: async () => 'confirmed' }))
