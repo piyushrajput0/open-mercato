@@ -1047,17 +1047,15 @@ const replyMessageCommand: CommandHandler<unknown, { id: string; externalEmail: 
       if (input.replyAll) {
         if (isReplyRecipient(original.senderUserId)) recipientIds.add(original.senderUserId)
         for (const recipient of originalRecipients) {
+          if (recipient.recipientType === 'bcc') continue
           if (isReplyRecipient(recipient.recipientUserId)) recipientIds.add(recipient.recipientUserId)
         }
       } else if (original.senderUserId !== input.userId) {
         if (isReplyRecipient(original.senderUserId)) recipientIds.add(original.senderUserId)
       } else {
-        for (const recipient of originalRecipients) {
-          if (isReplyRecipient(recipient.recipientUserId)) {
-            recipientIds.add(recipient.recipientUserId)
-            break
-          }
-        }
+        const candidates = originalRecipients.filter((recipient) => isReplyRecipient(recipient.recipientUserId))
+        const recipient = candidates.find((candidate) => candidate.recipientType !== 'bcc') ?? candidates[0]
+        if (recipient) recipientIds.add(recipient.recipientUserId)
       }
 
       if (recipientIds.size === 0 && original.senderUserId === input.userId) {

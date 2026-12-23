@@ -11,7 +11,6 @@ export const integrationMeta = { dependsOnModules: ['events'] }
 
 async function hasMessagesSentEvent(
   page: Page,
-  recipientUserId: string,
   messageId: string,
 ): Promise<boolean> {
   const events = await getCapturedOmEvents(page)
@@ -19,10 +18,9 @@ async function hasMessagesSentEvent(
     if (event.id !== 'messages.message.sent') return false
     const payload = event.payload
     if (!payload || typeof payload !== 'object') return false
-    const ids = (payload as { recipientUserIds?: unknown }).recipientUserIds
-    if (!Array.isArray(ids)) return false
-    if (!ids.includes(recipientUserId)) return false
-    return (payload as { messageId?: unknown }).messageId === messageId
+    if ((payload as { messageId?: unknown }).messageId !== messageId) return false
+    expect(payload).not.toHaveProperty('recipientUserIds')
+    return true
   })
 }
 
@@ -76,7 +74,7 @@ async function waitForMessagesBridgeReady(
   expect(probeId).toBeTruthy()
   try {
     await expect
-      .poll(async () => hasMessagesSentEvent(page, employeeUserId, probeId as string), { timeout: 8_000 })
+      .poll(async () => hasMessagesSentEvent(page, probeId as string), { timeout: 8_000 })
       .toBe(true)
   } finally {
     await deleteMessageIfExists(request, adminToken, probeId)
@@ -119,7 +117,7 @@ test.describe('TC-MSG-012: Messages SSE (DOM Event Bridge)', () => {
       messageId = created.id as string
 
       await expect
-        .poll(async () => hasMessagesSentEvent(page, employeeUserId, messageId as string), { timeout: 8_000 })
+        .poll(async () => hasMessagesSentEvent(page, messageId as string), { timeout: 8_000 })
         .toBe(true)
     } finally {
       await deleteMessageIfExists(request, adminToken, messageId)
@@ -156,7 +154,7 @@ test.describe('TC-MSG-012: Messages SSE (DOM Event Bridge)', () => {
       messageId = created.id as string
 
       await expect
-        .poll(async () => hasMessagesSentEvent(page, employeeUserId, messageId as string), { timeout: 8_000 })
+        .poll(async () => hasMessagesSentEvent(page, messageId as string), { timeout: 8_000 })
         .toBe(true)
 
       const readRes = await apiRequest(request, 'PUT', `/api/messages/${encodeURIComponent(messageId)}/read`, {
