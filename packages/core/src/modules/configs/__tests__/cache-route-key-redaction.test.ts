@@ -17,7 +17,7 @@ jest.mock('@open-mercato/shared/lib/crud/route-mutation-guard', () => ({
   runRouteMutationGuards: jest.fn(async () => ({ ok: true, runAfterSuccess: jest.fn() })),
 }))
 
-import { GET, POST } from '../api/cache/route'
+import { GET, POST, metadata } from '../api/cache/route'
 
 const PEOPLE_ROUTE_KEY = 'crud|customers.person|GET|/api/customers/people'
 
@@ -54,6 +54,22 @@ describe('cache overview keys', () => {
     expect(body.segments).toEqual([
       expect.objectContaining({ path: '/api/customers/people', keyCount: 2, keys: [PEOPLE_ROUTE_KEY] }),
     ])
+  })
+
+  it('does not count or show the keys of another tenant', async () => {
+    await runWithCacheTenant('tenant-2', async () => {
+      await cache.set('crud|sales.order|GET|/api/sales/orders|user:user-c|org:org-c|q={}', { items: [] })
+    })
+
+    const body = await (await GET(new Request('http://localhost/api/configs/cache'))).json()
+
+    expect(body.totalKeys).toBe(2)
+    expect(JSON.stringify(body)).not.toContain('/api/sales/orders')
+  })
+
+  it('needs the cache permissions', () => {
+    expect(metadata.GET).toEqual({ requireAuth: true, requireFeatures: ['configs.cache.view'] })
+    expect(metadata.POST).toEqual({ requireAuth: true, requireFeatures: ['configs.cache.manage'] })
   })
 
   it('returns the same reduced keys after a segment purge', async () => {
