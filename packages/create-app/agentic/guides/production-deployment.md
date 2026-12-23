@@ -19,7 +19,7 @@ For a custom layout, mount an app-owned HTML file at `OM_MAINTENANCE_PAGE_TEMPLA
 
 ## 2. Runtime environment and secrets
 
-- **Required:** Run a production build in production mode. Set `APP_URL` and, when the topology requires it, `INTERNAL_APP_ORIGIN` and `PLATFORM_PRIMARY_HOST` to exact origins rather than permissive patterns.
+- **Required:** Run a production build in production mode. Set `APP_URL` and, when the topology requires it, `INTERNAL_APP_ORIGIN` and `PLATFORM_PRIMARY_HOST` to exact origins rather than permissive patterns. Set `PLATFORM_PORTAL_BASE_URL` to the public address of the customer portal, because portal links in emails start with it.
 - **Required:** Generate strong, unique auth, session, JWT, lookup-hash, and tenant-encryption secrets for this environment. Store them in the platform's secret manager, restrict read access, and record owners for rotation and recovery.
 - **Required:** Keep `.env`, `.env.production`, secret-manager exports, private keys, and token caches out of source control and deployment artifacts. Replace placeholders and remove demo autologin, test injections, debug/profiling switches, DevTools, and emergency authentication bypasses.
 - **Recommended:** Define a rotation procedure that accounts for active sessions, encrypted data, webhook signatures, and rollback. Rehearse recovery for encryption keys before go-live.
