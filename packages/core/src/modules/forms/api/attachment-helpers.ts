@@ -13,7 +13,7 @@ import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import { canRenderInlineAttachment } from '@open-mercato/core/modules/attachments/lib/security'
 import { FormSubmission, FormVersion } from '../data/entities'
-import type { FormVersionCompiler } from '../services/form-version-compiler'
+import { isFormCompilationError, type FormVersionCompiler } from '../services/form-version-compiler'
 import type { RolePolicyResolution, RolePolicyService } from '../services/role-policy-service'
 import { AttachmentServiceError, isAttachmentServiceError } from '../services/attachment-service'
 import { resolveMaxUploadBytes } from '../services/upload-validation'
@@ -58,6 +58,12 @@ export type FieldUploadConfig = {
 export async function mapAttachmentError(error: unknown, request: Request): Promise<Response> {
   if (isAttachmentServiceError(error)) {
     return NextResponse.json({ error: error.code, message: error.message }, { status: error.httpStatus })
+  }
+  if (isFormCompilationError(error)) {
+    return NextResponse.json(
+      { error: 'INVALID_FORM_SCHEMA', code: error.code, message: error.message },
+      { status: 422 },
+    )
   }
   logger.error('Form attachment request failed', { err: error })
   return toRouteErrorResponse(error, {

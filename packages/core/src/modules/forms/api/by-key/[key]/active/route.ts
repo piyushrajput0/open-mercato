@@ -18,6 +18,7 @@ import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import { getCustomerAuthFromRequest } from '@open-mercato/core/modules/customer_accounts/lib/customerAuth'
 import { SubmissionService, isSubmissionServiceError } from '../../../../services/submission-service'
+import { isFormCompilationError } from '../../../../services/form-version-compiler'
 import { sliceFormDefinition } from '../../../../lib/form-definition-slicing'
 
 const logger = createLogger('forms').child({ component: 'active-form' })
@@ -108,6 +109,12 @@ async function mapError(error: unknown, request: Request): Promise<Response> {
     return NextResponse.json(
       { error: error.code, message: error.message, details: error.details ?? null },
       { status: error.httpStatus },
+    )
+  }
+  if (isFormCompilationError(error)) {
+    return NextResponse.json(
+      { error: 'INVALID_FORM_SCHEMA', code: error.code, message: error.message },
+      { status: 422 },
     )
   }
   logger.error('Failed to load the active form', { err: error })
