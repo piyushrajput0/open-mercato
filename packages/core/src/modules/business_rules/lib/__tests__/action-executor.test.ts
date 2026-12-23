@@ -448,6 +448,27 @@ describe('Action Executor', () => {
         expect((result.result as CallWebhookResult)!.url).toBe('https://api.example.com/webhook/wo-001')
       })
 
+      it.each([
+        ['https://api.example.com/webhook/{{data.productId}}', '../admin?all=1', 'https://api.example.com/webhook/..%2Fadmin%3Fall%3D1'],
+        ['{{data.productId}}', 'https://hooks.example.com/a?b=c', 'https://hooks.example.com/a?b=c'],
+      ])('should fill %s without changing its fixed part', async (url, productId, expected) => {
+        const result = await executeAction(
+          { type: 'CALL_WEBHOOK', config: { url } },
+          { ...baseContext, data: { ...baseContext.data, productId } },
+        )
+
+        expect((result.result as CallWebhookResult)!.url).toBe(expected)
+      })
+
+      it('should refuse a dot segment inserted into the URL path', async () => {
+        const result = await executeAction(
+          { type: 'CALL_WEBHOOK', config: { url: 'https://api.example.com/webhook/{{data.productId}}' } },
+          { ...baseContext, data: { ...baseContext.data, productId: '..' } },
+        )
+
+        expect(result.success).toBe(false)
+      })
+
       it('should throw error if URL is empty', async () => {
         const action: Action = {
           type: 'CALL_WEBHOOK',

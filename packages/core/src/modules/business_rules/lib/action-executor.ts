@@ -10,6 +10,7 @@ import {
 } from './openmercato-call-options'
 import type { RbacService } from '../../auth/services/rbacService'
 import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
+import { fillUrlTemplate } from '@open-mercato/shared/lib/url-template'
 import type { OpenMercatoEndpointOption } from './openmercato-call-options-types'
 import { resolveApiKeyRoleIds } from '@open-mercato/core/modules/api_keys/services/sessionKeyRoles'
 
@@ -398,6 +399,14 @@ async function handleSetField(action: Action, context: ActionContext): Promise<S
   }
 }
 
+function fillWebhookUrl(url: string, context: ActionContext): string {
+  return fillUrlTemplate(url, (token, offset) => {
+    const value: unknown = resolveValue(`{{${token.trim()}}}`, context)
+    if (value === undefined || value === null) return undefined
+    return { value, trusted: offset === 0 }
+  })
+}
+
 /**
  * CALL_WEBHOOK action handler
  */
@@ -405,7 +414,7 @@ async function handleCallWebhook(
   action: Action,
   context: ActionContext
 ): Promise<CallWebhookResult> {
-  const url = interpolateMessage(action.config?.url || '', context)
+  const url = fillWebhookUrl(action.config?.url || '', context)
   const method = action.config?.method || 'POST'
   const headers = action.config?.headers || {}
   const body = action.config?.body

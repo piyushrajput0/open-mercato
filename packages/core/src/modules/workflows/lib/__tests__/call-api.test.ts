@@ -960,6 +960,36 @@ describe('executeCallApi', () => {
       expect(createdApiKeys).toHaveLength(0)
     })
 
+    it.each([
+      ['../../auth/users?pageSize=2', '..%2F..%2Fauth%2Fusers%3FpageSize%3D2'],
+      ['c0a8f1de-7a53-4a55-9a4c-3a8f7d9f2b10', 'c0a8f1de-7a53-4a55-9a4c-3a8f7d9f2b10'],
+    ])('keeps the inserted value %s inside the fixed route', async (productId, segment) => {
+      mockFetch.mockResolvedValue(okJson())
+      mockContext.workflowContext = { ...mockContext.workflowContext, productId }
+
+      const result = await executeWithRetries('/api/catalog/products/{{context.productId}}')
+
+      expect(result.success).toBe(true)
+      expect(mockFetch.mock.calls[0]?.[0]).toBe(`https://shop.example.com/api/catalog/products/${segment}`)
+    })
+
+    it.each([
+      ['/api/catalog/products/{{context.value}}', '..'],
+      ['/api/catalog/products/{{context.value}}', '.'],
+      ['/api/catalog/products/{{context.value}}/prices', ''],
+      ['{{context.value}}', '/api/auth/users'],
+      ['{{context.value}}/api/auth/users', 'https://shop.example.com'],
+    ])('refuses %s with the value "%s" before minting a key', async (endpoint, value) => {
+      mockContext.workflowContext = { ...mockContext.workflowContext, value }
+
+      const result = await executeWithRetries(endpoint)
+
+      expect(result.success).toBe(false)
+      expect(result.retryCount).toBe(1)
+      expect(mockFetch).not.toHaveBeenCalled()
+      expect(createdApiKeys).toHaveLength(0)
+    })
+
     it('accepts a same-origin https /api/ endpoint and sends it unchanged', async () => {
       mockFetch.mockResolvedValue(okJson())
 

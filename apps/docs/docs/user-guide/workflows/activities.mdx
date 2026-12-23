@@ -108,7 +108,7 @@ the call, so no credentials belong in the configuration.
 ```
 
 **Parameters:**
-- `endpoint`: the API path to call, e.g. `/api/sales/orders` (supports variable interpolation)
+- `endpoint`: the API path to call, e.g. `/api/sales/orders` (supports variable interpolation). Inserted values are URL-encoded, so a value fills one path segment or one query value and cannot change the route. The call is refused when a value in the path is empty, `.` or `..`, and when the endpoint starts with a value other than `{{env.*}}`
 - `method`: HTTP method (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS) — defaults to `GET`
 - `headers`: Request headers
 - `body`: Request body (object or string)

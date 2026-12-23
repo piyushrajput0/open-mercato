@@ -115,6 +115,7 @@ export { isPrivateUrl } from '@open-mercato/shared/lib/network'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import type { TranslateParams } from '@open-mercato/shared/lib/i18n/context'
+import { fillUrlTemplate, UnsafeUrlTemplateValueError } from '@open-mercato/shared/lib/url-template'
 
 import { assertTrustedEventTriggerIdentity } from './event-trigger-identity'
 import { ExternalRuntimeNotDeferrableError } from './invoke-agent-deferred-envelope'
@@ -2605,6 +2606,28 @@ export function interpolateVariables(
   return config
 }
 
+function interpolateCallApiEndpoint(endpoint: string, context: ActivityContext): string {
+  const strict = context.interpolationMode === 'strict'
+  try {
+    return fillUrlTemplate(endpoint.trim(), (token, offset) => {
+      const outcome = interpolateToken(token, context.workflowContext, context.workflowInstance, strict)
+      if (!outcome.resolved) return undefined
+      const trusted = token.trim().startsWith('env.')
+      if (offset === 0 && !trusted) {
+        throw new CallApiRefusalError(
+          `CALL_API endpoint must start with fixed text such as /api/, not with {{${token}}}`,
+        )
+      }
+      return { value: outcome.value, trusted }
+    })
+  } catch (error) {
+    if (!(error instanceof UnsafeUrlTemplateValueError)) throw error
+    throw new CallApiRefusalError(
+      `CALL_API refused the endpoint ${endpoint}: a value inserted into its path is empty, "." or ".."`,
+    )
+  }
+}
+
 function interpolateActivityConfig(
   config: any,
   context: ActivityContext,
@@ -2612,9 +2635,15 @@ function interpolateActivityConfig(
   activityName?: string
 ): any {
   try {
-    return interpolateVariables(config, context.workflowContext, context.workflowInstance, {
-      mode: context.interpolationMode,
-    })
+    const options = { mode: context.interpolationMode }
+    if (activityType === 'CALL_API' && typeof config?.endpoint === 'string') {
+      const { endpoint, ...otherConfig } = config
+      return {
+        ...interpolateVariables(otherConfig, context.workflowContext, context.workflowInstance, options),
+        endpoint: interpolateCallApiEndpoint(endpoint, context),
+      }
+    }
+    return interpolateVariables(config, context.workflowContext, context.workflowInstance, options)
   } catch (error) {
     if (error instanceof WorkflowInterpolationError) {
       throw new ActivityExecutionError(error.message, activityType, activityName, { token: error.token })
