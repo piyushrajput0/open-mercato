@@ -5016,6 +5016,10 @@ async function undoQuoteGraph(
     }
     restored = await restoreQuoteGraph(tx, { ...snapshot, lines: await normalizeLoggedOmnibusLines(ctx, snapshot.quote, snapshot.lines) }, ctx, quote && after ? after : null);
     await tx.flush();
+    if (restored.status === "sent") {
+      withdrawSentQuote(restored, await resolveDraftStatusEntryId(tx, restored));
+      await tx.flush();
+    }
     if (!quote) {
       await restoreDocumentCreationKey(tx, {
         tenantId: before.quote.tenantId,
