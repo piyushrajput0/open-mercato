@@ -783,6 +783,7 @@
   "auth.resetPassword": "Passwort zurücksetzen",
   "auth.roles.admin": "Administrator",
   "auth.roles.employee": "Mitarbeitende",
+  "auth.roles.errors.deleteBlockedByApiKeys": "Die Rolle kann nicht gelöscht werden, solange API-Schlüssel sie verwenden",
   "auth.roles.errors.nameChangeBlockedByAssignments": "Der Rollenname kann nicht geändert werden, solange Benutzer zugewiesen sind",
   "auth.roles.errors.nameExists": "Eine Rolle mit diesem Namen existiert bereits",
   "auth.roles.errors.notFound": "Rolle nicht gefunden",

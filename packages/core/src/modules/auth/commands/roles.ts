@@ -30,6 +30,7 @@ import type { CommandRuntimeContext } from '@open-mercato/shared/lib/commands'
 import {
   assertActorCanAccessRoleTarget,
   assertActorCanGrantAcl,
+  assertActorCanGrantRoles,
   assertActorCanModifySuperAdminRoleTarget,
 } from '@open-mercato/core/modules/auth/lib/grantChecks'
 import type { RbacService } from '@open-mercato/core/modules/auth/services/rbacService'
@@ -42,7 +43,11 @@ import {
   requireCurrentReplaySuperAdmin,
   requireTransactionalReplayEntityManager,
 } from '@open-mercato/core/modules/auth/lib/commandReplay'
-import { lockRoleWriterAuthorizationState } from '@open-mercato/core/modules/auth/lib/authorizationStateLocks'
+import {
+  lockApiKeysReferencingRoles,
+  lockRoleWriterAuthorizationState,
+} from '@open-mercato/core/modules/auth/lib/authorizationStateLocks'
+import { isSessionBoundApiKey } from '@open-mercato/core/modules/api_keys/services/sessionKeyRoles'
 
 type SerializedRole = {
   name: string
@@ -115,6 +120,30 @@ function assertRoleNameAllowed(name: string | undefined | null) {
   if (isReservedRoleName(name)) {
     throw new CrudHttpError(400, { error: 'Role name is reserved' })
   }
+}
+
+async function assertActorHoldsRolePermissions(em: EntityManager, ctx: CommandRuntimeContext, role: Role): Promise<void> {
+  if (!ctx.auth || ctx.systemActor === true) return
+  const actorTenantId = normalizeTenantId(ctx.auth.tenantId ?? null) ?? null
+  await assertActorCanGrantRoles({
+    em,
+    rbacService: ctx.container.resolve('rbacService') as RbacService,
+    actorUserId: ctx.auth.sub,
+    tenantId: role.tenantId,
+    organizationId: actorTenantId === role.tenantId
+      ? ctx.selectedOrganizationId ?? ctx.auth.orgId ?? null
+      : null,
+    roles: [role],
+  })
+}
+
+async function assertRoleUnusedByApiKeys(em: EntityManager, roleId: string): Promise<void> {
+  const apiKeys = await lockApiKeysReferencingRoles(em, [roleId])
+  if (apiKeys.every(isSessionBoundApiKey)) return
+  const { translate } = await resolveTranslations()
+  throw new CrudHttpError(400, {
+    error: translate('auth.roles.errors.deleteBlockedByApiKeys', 'Role cannot be deleted while API keys use it'),
+  })
 }
 
 type ResolvedActorScope = { isSuperAdmin: boolean; actorTenantId: string | null }
@@ -410,6 +439,7 @@ const updateRoleCommand: CommandHandler<Record<string, unknown>, Role> = {
           const nextName = parsed.name
           if (nextName !== current.name) assertRoleNameAllowed(nextName)
           if (nextName !== current.name) {
+            await assertActorHoldsRolePermissions(em, ctx, current)
             const assignments = await em.count(UserRole, { role: current, deletedAt: null })
             if (assignments > 0) {
               const { translate } = await resolveTranslations()
@@ -656,8 +686,10 @@ const deleteRoleCommand: CommandHandler<{ body?: Record<string, unknown>; query?
         })
       }
       await lockRoleWriterAuthorizationState(em, [id])
+      await assertActorHoldsRolePermissions(em, ctx, role)
       const activeAssignments = await em.count(UserRole, { role, deletedAt: null })
       if (activeAssignments > 0) throw new CrudHttpError(400, { error: 'Role has assigned users' })
+      await assertRoleUnusedByApiKeys(em, id)
       await em.nativeDelete(RoleAcl, { role: id })
       deleted = await de.deleteOrmEntity({
         entity: Role,

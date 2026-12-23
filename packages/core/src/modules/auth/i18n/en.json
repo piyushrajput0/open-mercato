@@ -783,6 +783,7 @@
   "auth.resetPassword": "Reset password",
   "auth.roles.admin": "Admin",
   "auth.roles.employee": "Employee",
+  "auth.roles.errors.deleteBlockedByApiKeys": "Role cannot be deleted while API keys use it",
   "auth.roles.errors.nameChangeBlockedByAssignments": "Role name cannot be changed while users are assigned",
   "auth.roles.errors.nameExists": "A role with this name already exists",
   "auth.roles.errors.notFound": "Role not found",

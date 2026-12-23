@@ -783,6 +783,7 @@
   "auth.resetPassword": "Resetuj hasło",
   "auth.roles.admin": "Administrator",
   "auth.roles.employee": "Pracownik",
+  "auth.roles.errors.deleteBlockedByApiKeys": "Nie można usunąć roli, dopóki używają jej klucze API",
   "auth.roles.errors.nameChangeBlockedByAssignments": "Nie można zmienić nazwy roli, dopóki są do niej przypisani użytkownicy",
   "auth.roles.errors.nameExists": "Rola o tej nazwie już istnieje",
   "auth.roles.errors.notFound": "Nie znaleziono roli",
