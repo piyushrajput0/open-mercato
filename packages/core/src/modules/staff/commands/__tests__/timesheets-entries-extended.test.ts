@@ -230,6 +230,7 @@ function makeEm(world: World, entities: Entities) {
 
 type CtxOptions = {
   manageAll?: boolean
+  seesRates?: boolean
   settings?: Record<string, unknown>
   tagResults?: { tagIds: string[] }[]
   withConfigService?: boolean
@@ -261,7 +262,9 @@ function makeCtx(em: unknown, options: CtxOptions = {}) {
         if (name === 'moduleConfigService') return options.withConfigService === false ? undefined : configService
         if (name === 'rbacService') {
           return {
-            userHasAllFeatures: async () => options.manageAll ?? true,
+            userHasAllFeatures: async (_userId: string, required: string[]) => (
+              required.includes('staff.timesheets.rates.view') ? options.seesRates ?? true : options.manageAll ?? true
+            ),
             getGrantedFeatures: async () => [],
           }
         }
@@ -381,6 +384,21 @@ describe('staff timesheets extended time-entry write path (T4.1)', () => {
         notes: 'Cart migration',
         durationMinutes: 61,
       })
+    })
+
+    it('refuses a rate from a caller who may not see rates', async () => {
+      const { create, entities } = await loadCommands()
+      const world: World = { projects: [projectRow()], tasks: [], entries: [], created: [] }
+      const em = makeEm(world, entities)
+      const { ctx } = makeCtx(em, { manageAll: false, seesRates: false })
+
+      await expect(create.execute(createInput({ timeProjectId: PROJECT_ID, rateOverrideAmount: 999 }), ctx))
+        .rejects.toMatchObject({ status: 403, body: { error: 'You are not allowed to set the rate of a time entry.' } })
+      expect(world.created).toHaveLength(0)
+
+      await create.execute(createInput({ timeProjectId: PROJECT_ID, rateOverrideAmount: null }), ctx)
+      await create.execute(createInput({ timeProjectId: PROJECT_ID }), ctx)
+      expect(world.created.map((row) => row.rateOverrideAmount)).toEqual([null, null])
     })
 
     it('stores raw duration and the tenant-rounded minutes beside it (D-7)', async () => {
@@ -640,6 +658,31 @@ describe('staff timesheets extended time-entry write path (T4.1)', () => {
         rateOverrideAmount: '199.5',
         notes: 'Reworked',
       })
+    })
+
+    it.each([999, '320.0000', null])('refuses the rate %p from a caller who may not see rates', async (rateOverrideAmount) => {
+      const { update, entities } = await loadCommands()
+      const entry = entryRow({ rateOverrideAmount: '320.0000' })
+      const world: World = { projects: [projectRow()], tasks: [], entries: [entry], created: [] }
+      const em = makeEm(world, entities)
+      const { ctx } = makeCtx(em, { manageAll: false, seesRates: false })
+
+      await expect(update.execute({ id: ENTRY_ID, rateOverrideAmount }, ctx))
+        .rejects.toMatchObject({ status: 403, body: { error: 'You are not allowed to set the rate of a time entry.' } })
+      expect(entry.rateOverrideAmount).toBe('320.0000')
+      expect(em.flush).not.toHaveBeenCalled()
+    })
+
+    it('keeps the stored rate when a caller who may not see rates edits other fields', async () => {
+      const { update, entities } = await loadCommands()
+      const entry = entryRow({ rateOverrideAmount: '320.0000' })
+      const world: World = { projects: [projectRow()], tasks: [], entries: [entry], created: [] }
+      const em = makeEm(world, entities)
+      const { ctx } = makeCtx(em, { manageAll: false, seesRates: false })
+
+      await update.execute({ id: ENTRY_ID, description: 'Reworked' }, ctx)
+
+      expect(entry).toMatchObject({ notes: 'Reworked', rateOverrideAmount: '320.0000' })
     })
 
     it('recomputes the rounded minutes when the duration changes', async () => {

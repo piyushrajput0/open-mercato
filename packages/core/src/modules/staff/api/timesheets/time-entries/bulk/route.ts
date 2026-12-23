@@ -43,6 +43,7 @@ import { staffTimeEntryCrudEvents } from '../../../../lib/crud'
 import { emitStaffEvent } from '../../../../events'
 import { invalidateStaffTimeEntryCache } from '../../../../lib/timesheets/timeEntryCacheInvalidation'
 import { localizeValidationIssues } from '../../../../lib/validationIssues'
+import { assertCanWriteTimeEntryRate } from '../../../../lib/time-tracking/moneyVisibility'
 import { findLiveSegmentsForEntries, markSegmentsDeleted } from '../../../../lib/timesheets/timeEntrySegmentCascade'
 import {
   STAFF_TIME_TRACKING_RESOURCE_KINDS,
@@ -155,6 +156,10 @@ export async function POST(req: Request) {
 
     const em = (container.resolve('em') as EntityManager).fork()
     const scopeCtx = { tenantId, organizationId }
+
+    if (entries.some((entry) => (entry.id ? entry.rateOverrideAmount !== undefined : entry.rateOverrideAmount != null))) {
+      await assertCanWriteTimeEntryRate(container, auth.sub ?? null, scopeCtx)
+    }
 
     const staffMember = await findCurrentTimesheetStaffMember(em, auth, scopeCtx)
     if (!staffMember) {

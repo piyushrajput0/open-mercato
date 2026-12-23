@@ -2132,6 +2132,7 @@
   "staff.timesheets.errors.projectNotFound": "Time project not found or not accessible.",
   "staff.timesheets.errors.projectRequired": "Time project id is required.",
   "staff.timesheets.errors.projectsKpis": "Failed to load project KPIs.",
+  "staff.timesheets.errors.rateNotAllowed": "You are not allowed to set the rate of a time entry.",
   "staff.timesheets.errors.savePreference": "Failed to save timesheet preference.",
   "staff.timesheets.errors.segmentCreate": "Failed to create time entry segment.",
   "staff.timesheets.errors.segmentEndBeforeStart": "A segment cannot end before it starts.",

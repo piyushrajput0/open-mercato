@@ -2132,6 +2132,7 @@
   "staff.timesheets.errors.projectNotFound": "Zeitprojekt nicht gefunden oder nicht zugänglich.",
   "staff.timesheets.errors.projectRequired": "Die ID des Zeitprojekts ist erforderlich.",
   "staff.timesheets.errors.projectsKpis": "Projekt-KPIs konnten nicht geladen werden.",
+  "staff.timesheets.errors.rateNotAllowed": "Sie dürfen den Satz eines Zeiteintrags nicht festlegen.",
   "staff.timesheets.errors.savePreference": "Zeiterfassungseinstellung konnte nicht gespeichert werden.",
   "staff.timesheets.errors.segmentCreate": "Zeiteintragssegment konnte nicht erstellt werden.",
   "staff.timesheets.errors.segmentEndBeforeStart": "Ein Segment kann nicht enden, bevor es beginnt.",

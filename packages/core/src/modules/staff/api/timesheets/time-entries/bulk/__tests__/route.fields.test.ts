@@ -44,6 +44,7 @@ const mockTrxFlush = jest.fn()
 const mockTrxFind = jest.fn()
 
 const settingsStore: Record<string, unknown> = {}
+const mockUserHasAllFeatures = jest.fn()
 
 const forkedEntityManager = {
   find: (...args: unknown[]) => mockEntityManagerFind(...args),
@@ -60,6 +61,9 @@ const mockContainer = {
     if (token === 'em') return { fork: () => forkedEntityManager }
     if (token === 'dataEngine') return { markOrmEntityChange: jest.fn(), flushOrmEntityChanges: jest.fn() }
     if (token === 'cache') return { get: jest.fn(), set: jest.fn(), deleteByTags: jest.fn() }
+    if (token === 'rbacService') {
+      return { userHasAllFeatures: (...args: unknown[]) => mockUserHasAllFeatures(...args) }
+    }
     if (token === 'moduleConfigService') {
       return {
         getRecord: async (_moduleId: string, name: string) =>
@@ -230,6 +234,7 @@ describe('POST /api/staff/timesheets/time-entries/bulk honours every field its s
     mockFindOneWithDecryption.mockResolvedValue({ id: STAFF_MEMBER_ID })
     mockFindWithDecryption.mockResolvedValue([])
     mockRunStaffMutationGuards.mockResolvedValue({ ok: true, afterSuccessCallbacks: [] })
+    mockUserHasAllFeatures.mockResolvedValue(true)
     mockTrxCreate.mockImplementation((_entity: unknown, data: Record<string, unknown>) => ({
       id: CREATED_ENTRY_ID,
       ...data,
@@ -311,6 +316,44 @@ describe('POST /api/staff/timesheets/time-entries/bulk honours every field its s
 
       expect(response.status).toBe(200)
       expect(createdRow()).toMatchObject({ isBillable: false })
+    })
+  })
+
+  describe('a caller who may not see rates', () => {
+    beforeEach(() => {
+      mockUserHasAllFeatures.mockImplementation(async (_userId: string, required: string[]) => (
+        !required.includes('staff.timesheets.rates.view')
+      ))
+    })
+
+    it('cannot set a rate on a new row', async () => {
+      const response = await post([
+        { date: DAY, timeProjectId: PROJECT_ID, durationMinutes: 60 },
+        { date: DAY, timeProjectId: PROJECT_ID, durationMinutes: 60, rateOverrideAmount: 999 },
+      ])
+
+      expect(response.status).toBe(403)
+      await expect(response.json()).resolves.toEqual({ error: 'You are not allowed to set the rate of a time entry.' })
+      expect(mockTrxCreate).not.toHaveBeenCalled()
+    })
+
+    it.each([999, null])('cannot change the rate of a stored row to %p', async (rateOverrideAmount) => {
+      const existing = storedEntry({ rateOverrideAmount: '42' })
+      wireStored([existing])
+
+      const response = await post([
+        { id: ENTRY_ID, date: DAY, timeProjectId: PROJECT_ID, durationMinutes: 90, rateOverrideAmount },
+      ])
+
+      expect(response.status).toBe(403)
+      expect(existing).toMatchObject({ rateOverrideAmount: '42', durationMinutes: 60 })
+    })
+
+    it('still saves rows that name no rate', async () => {
+      const response = await post([{ date: DAY, timeProjectId: PROJECT_ID, durationMinutes: 60 }])
+
+      expect(response.status).toBe(200)
+      expect(createdRow()).toMatchObject({ rateOverrideAmount: null })
     })
   })
 

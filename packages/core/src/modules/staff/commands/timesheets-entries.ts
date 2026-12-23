@@ -35,6 +35,7 @@ import {
   type ProjectAccess,
 } from '../lib/time-tracking/access'
 import { resolveFeatureAccess } from '../lib/time-tracking/featureAccess'
+import { assertCanWriteTimeEntryRate } from '../lib/time-tracking/moneyVisibility'
 // Imported for the command ids AND for the registration side effect: the tag
 // commands must be in the registry before this file asks the bus to run one.
 import { staffTimeTagCommandIds, TAG_TARGET_LOCKED_CODE } from './timesheets-tags'
@@ -1024,6 +1025,13 @@ const createTimeEntryCommand: CommandHandler<StaffTimeEntryCreateInput, { timeEn
         })
       }
       effectiveStaffMemberId = callerStaffMemberId
+    }
+
+    if (parsed.rateOverrideAmount != null) {
+      await assertCanWriteTimeEntryRate(ctx.container, ctx.auth?.sub ?? null, {
+        tenantId: parsed.tenantId,
+        organizationId: parsed.organizationId,
+      })
     }
 
     // Validate referenced task and timeProjectId are in-scope before persisting.
@@ -2039,6 +2047,13 @@ const updateTimeEntryCommand: CommandHandler<StaffTimeEntryUpdateInput, { timeEn
           error: translate('staff.timesheets.errors.notOwner', 'You can only manage your own time entries.'),
         })
       }
+    }
+
+    if (parsed.rateOverrideAmount !== undefined) {
+      await assertCanWriteTimeEntryRate(ctx.container, ctx.auth?.sub ?? null, {
+        tenantId: entry.tenantId,
+        organizationId: entry.organizationId,
+      })
     }
 
     const task =

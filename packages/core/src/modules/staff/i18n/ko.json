@@ -2132,6 +2132,7 @@
   "staff.timesheets.errors.projectNotFound": "근무 시간 프로젝트를 찾을 수 없거나 접근할 수 없습니다.",
   "staff.timesheets.errors.projectRequired": "근무 시간 프로젝트 ID가 필요합니다.",
   "staff.timesheets.errors.projectsKpis": "프로젝트 KPI를 불러오지 못했습니다.",
+  "staff.timesheets.errors.rateNotAllowed": "근무 시간 항목의 요율을 설정할 권한이 없습니다.",
   "staff.timesheets.errors.savePreference": "근무 시간표 기본 설정을 저장하지 못했습니다.",
   "staff.timesheets.errors.segmentCreate": "근무 시간 항목 구간을 생성하지 못했습니다.",
   "staff.timesheets.errors.segmentEndBeforeStart": "구간은 시작하기 전에 끝날 수 없습니다.",

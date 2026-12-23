@@ -1,3 +1,5 @@
+import { CrudHttpError } from '@open-mercato/shared/lib/crud/errors'
+import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { resolveFeatureAccess } from './featureAccess'
 
 export const RATES_FEATURE = 'staff.timesheets.rates.view'
@@ -34,4 +36,22 @@ export async function resolveMoneyVisibility(
   scope: { tenantId: string | null; organizationId: string | null },
 ): Promise<boolean> {
   return (await resolveFeatureAccess(container, userId, [RATES_FEATURE], scope)).allowed
+}
+
+/**
+ * Refuses a time entry rate from a caller who may not see rates.
+ *
+ * On an existing entry `null` is refused too: it clears a rate the caller cannot see, and
+ * accepting only the values that change nothing would reveal the stored rate.
+ */
+export async function assertCanWriteTimeEntryRate(
+  container: ContainerLike,
+  userId: string | null,
+  scope: { tenantId: string; organizationId: string },
+): Promise<void> {
+  if (await resolveMoneyVisibility(container, userId, scope)) return
+  const { translate } = await resolveTranslations()
+  throw new CrudHttpError(403, {
+    error: translate('staff.timesheets.errors.rateNotAllowed', 'You are not allowed to set the rate of a time entry.'),
+  })
 }

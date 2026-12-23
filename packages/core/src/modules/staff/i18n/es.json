@@ -2132,6 +2132,7 @@
   "staff.timesheets.errors.projectNotFound": "Proyecto de tiempo no encontrado o no accesible.",
   "staff.timesheets.errors.projectRequired": "Se requiere el identificador del proyecto de tiempo.",
   "staff.timesheets.errors.projectsKpis": "No se pudieron cargar los KPI del proyecto.",
+  "staff.timesheets.errors.rateNotAllowed": "No tienes permiso para establecer la tarifa de un registro de tiempo.",
   "staff.timesheets.errors.savePreference": "No se pudo guardar la preferencia de hoja de horas.",
   "staff.timesheets.errors.segmentCreate": "No se pudo crear el segmento del registro de tiempo.",
   "staff.timesheets.errors.segmentEndBeforeStart": "Un segmento no puede terminar antes de empezar.",
