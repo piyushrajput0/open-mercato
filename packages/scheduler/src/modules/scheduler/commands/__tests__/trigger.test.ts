@@ -147,46 +147,28 @@ describe('scheduler.jobs.trigger', () => {
 
   describe('for an API key without an organization', () => {
     const keyActor = { sub: 'api_key:key-1', keyId: 'key-1', isApiKey: true, tenantId: 'tenant-a', orgId: null }
-    const resolveFeatureOrganizationAccess = jest.fn()
 
-    async function triggerAsKey() {
-      const em = {
-        ...makeEm(makeSchedule({ scopeType: 'organization', organizationId: 'org-a' })),
-        find: jest.fn().mockResolvedValue([{ id: 'org-a', ancestorIds: [] }, { id: 'org-b', ancestorIds: [] }]),
-      }
-      return loadTriggerCommand().execute(
-        { id: SCHEDULE_ID },
-        makeCtx(keyActor, em, { userHasAllFeatures, resolveFeatureOrganizationAccess }),
-      )
-    }
-
-    function limitRoleTo(organizationId: string) {
-      resolveFeatureOrganizationAccess.mockResolvedValue({
-        unrestricted: false,
-        filterOrganizationIds: (candidates: Array<{ id: string }>) =>
-          candidates.map((candidate) => candidate.id).filter((id) => id === organizationId),
-      })
+    function triggerAsKey() {
+      const em = makeEm(makeSchedule({ scopeType: 'organization', organizationId: 'org-a' }))
+      return loadTriggerCommand().execute({ id: SCHEDULE_ID }, makeCtx(keyActor, em))
     }
 
     it('hides a schedule of an organization its role does not cover', async () => {
-      limitRoleTo('org-b')
+      userHasAllFeatures.mockResolvedValue(false)
       await expect(triggerAsKey()).resolves.toMatchObject({ outcome: 'not_found', scheduleName: null })
-      expect(resolveFeatureOrganizationAccess).toHaveBeenCalledWith('api_key:key-1', ['scheduler.jobs.trigger'], { tenantId: 'tenant-a' })
+      expect(userHasAllFeatures).toHaveBeenCalledWith('api_key:key-1', ['scheduler.jobs.trigger'], {
+        tenantId: 'tenant-a',
+        organizationId: 'org-a',
+      })
       expect(enqueue).not.toHaveBeenCalled()
     })
 
     it('triggers a schedule of an organization its role covers', async () => {
-      limitRoleTo('org-a')
       await expect(triggerAsKey()).resolves.toMatchObject({ outcome: 'enqueued' })
     })
 
-    it('triggers any schedule of the tenant when its role covers every organization', async () => {
-      resolveFeatureOrganizationAccess.mockResolvedValue({ unrestricted: true, filterOrganizationIds: () => [] })
-      await expect(triggerAsKey()).resolves.toMatchObject({ outcome: 'enqueued' })
-    })
-
-    it('reports a failing organization lookup as failed and names nothing about the schedule', async () => {
-      resolveFeatureOrganizationAccess.mockRejectedValue(new Error('store is down'))
+    it('reports a failing permission lookup as failed and names nothing about the schedule', async () => {
+      userHasAllFeatures.mockRejectedValue(new Error('store is down'))
       await expect(triggerAsKey()).resolves.toMatchObject({ outcome: 'failed', scheduleName: null, target: null, error: null })
       expect(enqueue).not.toHaveBeenCalled()
       expect(mockReportError).toHaveBeenCalled()
