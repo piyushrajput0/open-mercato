@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server.js'
 import { z } from 'zod'
 import type { RateLimitConfig } from './types'
 import type { RateLimiterService } from './service'
+import { toClientNetworkAddress } from '../network'
 
 import { RATE_LIMIT_UNAVAILABLE_FALLBACK } from './messages'
 
@@ -72,7 +73,8 @@ export async function checkRateLimit(
 }
 
 /**
- * Extract client IP from a request, respecting reverse proxy trust depth.
+ * Extract the exact client IP from a request, respecting reverse proxy trust depth.
+ * Use it to store or forward the address. Use `getClientIp` for rate limit keys.
  *
  * @param trustProxyDepth Number of trusted reverse proxies between the client and the app.
  *   - 0 (default): Do not trust proxy-provided IP headers; return null.
@@ -84,7 +86,7 @@ export async function checkRateLimit(
  *
  * With depth=0, X-Forwarded-For and X-Real-IP are ignored entirely to prevent spoofing.
  */
-export function getClientIp(req: Request, trustProxyDepth: number = 0): string | null {
+export function getExactClientIp(req: Request, trustProxyDepth: number = 0): string | null {
   const forwarded = req.headers.get('x-forwarded-for')
   if (!Number.isInteger(trustProxyDepth) || trustProxyDepth <= 0) {
     return null
@@ -96,4 +98,14 @@ export function getClientIp(req: Request, trustProxyDepth: number = 0): string |
     return clientIndex >= 0 ? ips[clientIndex] || null : null
   }
   return trustProxyDepth === 1 ? req.headers.get('x-real-ip')?.trim() || null : null
+}
+
+/**
+ * Client address for rate limit keys. Same source as `getExactClientIp`, with IPv6
+ * reduced to its /64 network, because one client usually controls a whole /64, and
+ * IPv4-mapped IPv6 returned as IPv4.
+ */
+export function getClientIp(req: Request, trustProxyDepth: number = 0): string | null {
+  const clientIp = getExactClientIp(req, trustProxyDepth)
+  return clientIp ? toClientNetworkAddress(clientIp) : null
 }

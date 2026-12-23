@@ -212,6 +212,15 @@ describe('POST /api/auth/reset', () => {
     expect(mockRequestPasswordReset).not.toHaveBeenCalled()
   })
 
+  test('asks for a quota per recipient, whatever the client address is', async () => {
+    await runReset(makeResetRequest('https://app.example.com/api/auth/reset'))
+
+    expect(mockCheckAuthRateLimit).toHaveBeenCalledWith(expect.objectContaining({
+      compoundIdentifier: 'staff@example.com',
+      recipientConfig: expect.any(Object),
+    }))
+  })
+
   test('builds the reset link from APP_URL', async () => {
     const res = await runReset(makeResetRequest('https://app.example.com/api/auth/reset'))
 

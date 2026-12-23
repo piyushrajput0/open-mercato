@@ -177,6 +177,54 @@ describe('checkAuthRateLimit', () => {
     }
   })
 
+  it('limits sign-in from many addresses of one IPv6 network like one address', async () => {
+    const { RateLimiterService } = jest.requireActual<typeof import('@open-mercato/shared/lib/ratelimit/service')>('@open-mercato/shared/lib/ratelimit/service')
+    const actualHelpers = jest.requireActual<typeof import('@open-mercato/shared/lib/ratelimit/helpers')>('@open-mercato/shared/lib/ratelimit/helpers')
+    const service = new RateLimiterService({ enabled: true, strategy: 'memory', keyPrefix: 'ipv6-network', trustProxyDepth: 1 })
+    mockGetCachedRateLimiterService.mockReturnValue(service)
+    mockGetClientIp.mockImplementation(actualHelpers.getClientIp)
+    mockCheckRateLimit.mockImplementation(actualHelpers.checkRateLimit)
+    const attempt = (address: string) => checkAuthRateLimit({
+      req: new Request('http://localhost/api/auth/login', { method: 'POST', headers: { 'x-forwarded-for': address } }),
+      ipConfig,
+      compoundConfig,
+      compoundIdentifier: 'staff@example.test',
+    })
+    try {
+      for (let index = 1; index <= compoundConfig.points; index += 1) {
+        expect((await attempt(`2001:db8:1:2::${index}`)).error).toBeNull()
+      }
+      expect((await attempt('2001:db8:1:2::ffff')).error?.status).toBe(429)
+      expect((await attempt('2001:db8:1:3::1')).error).toBeNull()
+    } finally {
+      await service.destroy()
+    }
+  })
+
+  it('limits requests for one recipient across client addresses', async () => {
+    const { RateLimiterService } = jest.requireActual<typeof import('@open-mercato/shared/lib/ratelimit/service')>('@open-mercato/shared/lib/ratelimit/service')
+    const actualHelpers = jest.requireActual<typeof import('@open-mercato/shared/lib/ratelimit/helpers')>('@open-mercato/shared/lib/ratelimit/helpers')
+    const service = new RateLimiterService({ enabled: true, strategy: 'memory', keyPrefix: 'recipient', trustProxyDepth: 1 })
+    mockGetCachedRateLimiterService.mockReturnValue(service)
+    mockGetClientIp.mockImplementation(actualHelpers.getClientIp)
+    mockCheckRateLimit.mockImplementation(actualHelpers.checkRateLimit)
+    const request = (address: string, email: string) => checkAuthRateLimit({
+      req: new Request('http://localhost/api/auth/reset', { method: 'POST', headers: { 'x-forwarded-for': address } }),
+      ipConfig,
+      compoundConfig,
+      compoundIdentifier: email,
+      recipientConfig: { points: 2, duration: 3600, keyPrefix: 'reset-recipient' },
+    })
+    try {
+      expect((await request('203.0.113.1', 'staff@example.test')).error).toBeNull()
+      expect((await request('203.0.113.2', 'staff@example.test')).error).toBeNull()
+      expect((await request('203.0.113.3', 'staff@example.test')).error?.status).toBe(429)
+      expect((await request('203.0.113.3', 'other@example.test')).error).toBeNull()
+    } finally {
+      await service.destroy()
+    }
+  })
+
   it('still consumes the fallback quota when its preliminary read fails', async () => {
     const limited = NextResponse.json({ error: 'Too many requests' }, { status: 429 })
     mockGetCachedRateLimiterService.mockReturnValue(makeFakeService({

@@ -2,6 +2,7 @@ import {
   isBlockedHostname,
   isPrivateIpAddress,
   isPrivateUrl,
+  toClientNetworkAddress,
 } from '../network'
 
 describe('network helpers', () => {
@@ -85,5 +86,18 @@ describe('network helpers', () => {
     expect(isPrivateUrl('http://0177.0.0.1/')).toBe(true)
     expect(isPrivateUrl('http://0x7f.0.0.1/')).toBe(true)
     expect(isPrivateUrl('https://hooks.example.com/endpoint')).toBe(false)
+  })
+
+  it.each([
+    ['2001:db8:1:2:a:b:c:d', '2001:db8:1:2::'],
+    ['2001:DB8:1:2::1', '2001:db8:1:2::'],
+    ['2001:db8::1', '2001:db8:0:0::'],
+    ['fe80::1%eth0', 'fe80:0:0:0::'],
+    ['::ffff:203.0.113.7', '203.0.113.7'],
+    ['::ffff:cb00:7107', '203.0.113.7'],
+    ['203.0.113.7', '203.0.113.7'],
+    ['not-an-address', 'not-an-address'],
+  ])('reduces %s to the client network %s', (address, network) => {
+    expect(toClientNetworkAddress(address)).toBe(network)
   })
 })

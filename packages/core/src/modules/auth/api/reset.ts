@@ -35,16 +35,19 @@ const resetRateLimitConfig = readEndpointRateLimitConfig('RESET', {
 const resetIpRateLimitConfig = readEndpointRateLimitConfig('RESET_IP', {
   points: 10, duration: 60, blockDuration: 60, keyPrefix: 'reset-ip',
 })
+const resetRecipientRateLimitConfig = readEndpointRateLimitConfig('RESET_RECIPIENT', {
+  points: 5, duration: 3600, keyPrefix: 'reset-recipient',
+})
 
 // validation via requestPasswordResetSchema
 
 export async function POST(req: Request) {
   const form = await req.formData()
   const email = String(form.get('email') ?? '')
-  // Rate limit — two layers, both checked before validation and DB work
+  // Rate limit — all layers are checked before validation and DB work
   const { error: rateLimitError } = await checkAuthRateLimit({
     req, ipConfig: resetIpRateLimitConfig, compoundConfig: resetRateLimitConfig, compoundIdentifier: email,
-    isolateByIdentifierWithoutTrustedIp: true,
+    isolateByIdentifierWithoutTrustedIp: true, recipientConfig: resetRecipientRateLimitConfig,
   })
   if (rateLimitError) return rateLimitError
   const tenantIdField = form.get('tenantId')

@@ -58,6 +58,11 @@ export interface CheckAuthRateLimitOptions {
   useSignedClientCookieWithoutTrustedIp?: boolean
   /** Raw identifier for compound key (e.g., email). Hashed internally before use. */
   compoundIdentifier?: string
+  /**
+   * Quota for `compoundIdentifier` alone, whatever the client address is. Use it for
+   * endpoints that send mail to the address in the request.
+   */
+  recipientConfig?: RateLimitConfig
 }
 
 export interface CheckAuthRateLimitResult {
@@ -69,6 +74,7 @@ export interface CheckAuthRateLimitResult {
  * Auth rate limiting fails open by default. Required shared enforcement fails closed.
  * Layer 1: IP check with ipConfig, or a shared fallback quota for anonymous clients.
  * Layer 2 (optional): compound IP + hashed identifier check with compoundConfig.
+ * Layer 3 (optional): hashed identifier check with recipientConfig, across all clients.
  * Opted-in anonymous clients check the identifier before consuming the fallback quota.
  */
 export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Promise<CheckAuthRateLimitResult> {
@@ -103,7 +109,7 @@ export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Pr
     if (options.ipCheck === 'trusted-only' && !clientIp) {
       return { error: null, compoundKey: null }
     }
-    const emailHash = options.compoundConfig && options.compoundIdentifier
+    const emailHash = (options.compoundConfig || options.recipientConfig) && options.compoundIdentifier
       ? computeEmailHash(options.compoundIdentifier)
       : null
     const verifiedClientId = !clientIp && emailHash && options.useSignedClientCookieWithoutTrustedIp
@@ -154,6 +160,13 @@ export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Pr
       const compoundError = await checkRateLimit(rateLimiterService, compoundConfig, compoundKey, errorMessage, ...enforcementOptions)
       if (failClosed && compoundError?.status === 503) return reportRateLimitOutage(compoundError)
       if (compoundError) return { error: compoundError, compoundKey }
+    }
+
+    if (options.recipientConfig && emailHash) {
+      const recipientConfig = failClosed ? { ...options.recipientConfig, requireShared: true } : options.recipientConfig
+      const recipientError = await checkRateLimit(rateLimiterService, recipientConfig, emailHash, errorMessage, ...enforcementOptions)
+      if (failClosed && recipientError?.status === 503) return reportRateLimitOutage(recipientError)
+      if (recipientError) return { error: recipientError, compoundKey }
     }
 
     return { error: null, compoundKey }

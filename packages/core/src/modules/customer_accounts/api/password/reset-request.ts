@@ -11,6 +11,7 @@ import {
   checkAuthRateLimit,
   customerPasswordResetRateLimitConfig,
   customerPasswordResetIpRateLimitConfig,
+  customerPasswordResetRecipientRateLimitConfig,
 } from '@open-mercato/core/modules/customer_accounts/lib/rateLimiter'
 import { readNormalizedEmailFromJsonRequest } from '@open-mercato/core/modules/customer_accounts/lib/rateLimitIdentifier'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
@@ -28,6 +29,7 @@ export async function POST(req: Request) {
     compoundConfig: customerPasswordResetRateLimitConfig,
     compoundIdentifier: rateLimitEmail,
     isolateByIdentifierWithoutTrustedIp: true,
+    recipientConfig: customerPasswordResetRecipientRateLimitConfig,
   })
   if (rateLimitError) return rateLimitError
 

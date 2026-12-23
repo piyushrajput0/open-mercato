@@ -2,6 +2,7 @@ import { RateLimiterService } from '../service'
 import {
   checkRateLimit,
   getClientIp,
+  getExactClientIp,
   RATE_LIMIT_ERROR_KEY,
   RATE_LIMIT_ERROR_FALLBACK,
   RATE_LIMIT_UNAVAILABLE_FALLBACK,
@@ -132,6 +133,22 @@ describe('checkRateLimit', () => {
 })
 
 describe('getClientIp', () => {
+  it('gives every address of one IPv6 /64 the same key and keeps the exact address available', () => {
+    const requests = ['2001:db8:1:2::1', '2001:db8:1:2:ffff:ffff:ffff:ffff'].map((address) =>
+      new Request('http://localhost', { headers: { 'x-forwarded-for': address } }))
+
+    expect(requests.map((req) => getClientIp(req, 1))).toEqual(['2001:db8:1:2::', '2001:db8:1:2::'])
+    expect(requests.map((req) => getExactClientIp(req, 1))).toEqual([
+      '2001:db8:1:2::1',
+      '2001:db8:1:2:ffff:ffff:ffff:ffff',
+    ])
+  })
+
+  it('returns an IPv4-mapped x-real-ip as the IPv4 address', () => {
+    const req = new Request('http://localhost', { headers: { 'x-real-ip': '::ffff:203.0.113.7' } })
+    expect(getClientIp(req, 1)).toBe('203.0.113.7')
+  })
+
   it('ignores x-forwarded-for when trustProxyDepth is 0', () => {
     const req = new Request('http://localhost', {
       headers: { 'x-forwarded-for': '10.0.0.1, 192.168.1.1' },

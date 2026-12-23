@@ -1,5 +1,5 @@
 import { getCachedRateLimiterService } from '@open-mercato/core/bootstrap'
-import { getClientIp } from '@open-mercato/shared/lib/ratelimit/helpers'
+import { getExactClientIp } from '@open-mercato/shared/lib/ratelimit/helpers'
 
 /**
  * Resolve the client IP to persist on a legal-consent record, honoring the
@@ -11,5 +11,5 @@ import { getClientIp } from '@open-mercato/shared/lib/ratelimit/helpers'
 export function resolveConsentClientIp(req: Request): string | null {
   const rateLimiterService = getCachedRateLimiterService()
   if (!rateLimiterService) return null
-  return getClientIp(req, rateLimiterService.trustProxyDepth) ?? null
+  return getExactClientIp(req, rateLimiterService.trustProxyDepth) ?? null
 }
