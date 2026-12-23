@@ -104,7 +104,7 @@ Scheduled **integration-health-probe** jobs (15m interval) are registered from `
 
 1. Create a new module (e.g., `packages/core/src/modules/gateway_stripe/`)
 2. Add `integration.ts` at the module root exporting `IntegrationDefinition`
-3. Declare `credentials.fields` for the admin UI to render a dynamic form
+3. Declare `credentials.fields` for the admin UI to render a dynamic form. Set `isDestination: true` on fields that decide where the secrets are used (bucket, region, account), so changing them requires the secrets again. `url` fields and host, port and endpoint keys are covered already
 4. Optionally declare `healthCheck.service` (register the service in your `di.ts`)
 5. Optionally declare `apiVersions` for versioned external APIs
 6. Add provider-owned env preconfiguration when the integration can be deployment-managed: read env vars in the provider package, apply them from `setup.ts`, and expose a rerunnable provider CLI command when practical

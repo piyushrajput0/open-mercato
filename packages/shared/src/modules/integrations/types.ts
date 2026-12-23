@@ -82,6 +82,8 @@ export interface IntegrationCredentialFieldBase {
   helpTextKey?: string
   helpDetails?: IntegrationCredentialWebhookHelp
   visibleWhen?: CredentialFieldVisibleWhen
+  /** Marks a field that decides where stored secrets are used. Changing it requires the secrets again. */
+  isDestination?: boolean
 }
 
 export interface IntegrationCredentialFieldText extends IntegrationCredentialFieldBase {

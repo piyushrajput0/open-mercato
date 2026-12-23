@@ -183,3 +183,25 @@ it('retains the masked protocol through generic guards and resolves stored secre
   expect(resolveCredentials).toHaveBeenCalledTimes(1)
   expect(save).toHaveBeenCalledWith('storage_s3', credentials, { tenantId: 'tenant-1', organizationId: 'org-1' })
 })
+
+it.each([
+  ['bucket', 'other-bucket'],
+  ['region', 'us-east-1'],
+])('requires re-entry of a preserved secret after changing %s', async (field, value) => {
+  resolveCredentials.mockResolvedValue(credentials)
+
+  const refused = await putCredentials({ ...credentials, [field]: value, secretAccessKey: MASKED_SECRET_VALUE })
+  expect(refused.status).toBe(422)
+  await expect(refused.json()).resolves.toMatchObject({
+    details: { fieldErrors: { secretAccessKey: 'integrations.credentials.errors.destinationChanged' } },
+  })
+  expect(save).not.toHaveBeenCalled()
+
+  const accepted = await putCredentials({ ...credentials, [field]: value, secretAccessKey: 'new-secret' })
+  expect(accepted.status).toBe(200)
+  expect(save).toHaveBeenCalledWith(
+    'storage_s3',
+    { ...credentials, [field]: value, secretAccessKey: 'new-secret' },
+    { tenantId: 'tenant-1', organizationId: 'org-1' },
+  )
+})
