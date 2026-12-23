@@ -1,6 +1,6 @@
 import { CredentialsEncryptionUnavailableError } from '@open-mercato/core/modules/integrations/lib/credentials-service'
 import { TILLIO_INTEGRATION_ID } from '../integration'
-import { TillioOperatorLimitError } from '../lib/operators'
+import { TillioOperatorLimitError, TillioRevocationFailedError } from '../lib/operators'
 import type { TillioLockRunner } from '../lib/locking'
 import { TILLIO_OPERATORS_INTEGRATION_ID, type TillioCredentialsService } from '../lib/operators-store'
 import { applyTillioEnvPreset, readTillioEnvPreset, TILLIO_ENV_VARS } from '../lib/preset'
@@ -317,6 +317,31 @@ describe('applyTillioEnvPreset', () => {
 
     expect(detachOperator).toHaveBeenCalled()
     expect(result).toMatchObject({ operator: 'attached' })
+  })
+
+  it('keeps the current environment and names the next step when the token cannot be revoked', async () => {
+    const { service, store } = fakeStore({
+      [TILLIO_INTEGRATION_ID]: otherEnvironment,
+      [TILLIO_OPERATORS_INTEGRATION_ID]: { operators: [attachedOperator], defaultOperatorId: attachedOperator.id },
+    })
+    detachOperator.mockRejectedValueOnce(new TillioRevocationFailedError(false))
+
+    const result = await applyTillioEnvPreset({
+      credentialsService: service,
+      ...fakeServices(),
+      scope,
+      appUrl: 'https://app.example.com',
+      env: {
+        ...completeEnv,
+        [TILLIO_ENV_VARS.ringostatKey]: 'ringostat-key',
+        [TILLIO_ENV_VARS.force]: 'true',
+        [TILLIO_ENV_VARS.replaceOperator]: 'true',
+      },
+    })
+
+    expect(result).toEqual({ status: 'blocked', reason: expect.stringContaining('Detach anyway') })
+    expect(store[TILLIO_INTEGRATION_ID]).toEqual(otherEnvironment)
+    expect(attachOperator).not.toHaveBeenCalled()
   })
 
   it('refuses the switch when no key is available to reattach the operator', async () => {

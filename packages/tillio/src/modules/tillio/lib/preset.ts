@@ -3,7 +3,7 @@ import { createLogger } from '@open-mercato/shared/lib/logger'
 import type { IntegrationScope } from '@open-mercato/shared/modules/integrations/types'
 import { TILLIO_INTEGRATION_ID } from '../integration'
 import { environmentSchema, type TillioEnvironment } from './environment'
-import { attachOperator, detachOperator, TillioOperatorLimitError } from './operators'
+import { attachOperator, detachOperator, TillioOperatorLimitError, TillioRevocationFailedError } from './operators'
 import type { TillioLockRunner } from './locking'
 import { inspectStoredCredentials } from '@open-mercato/core/modules/integrations/lib/credentials-service'
 import { readOperatorsBlob, type TillioCredentialsService, type TillioOperatorRecord } from './operators-store'
@@ -204,8 +204,17 @@ export async function applyTillioEnvPreset(params: ApplyTillioEnvPresetParams): 
       // Revoked while the credentials that minted its token are still stored; afterwards the new
       // environment would reject the token and the record could only be dropped by force.
       const detach = () => detachOperator({ credentialsService: params.credentialsService, scope: params.scope }, attached.id)
-      if (params.withLock) await params.withLock(detach)
-      else await detach()
+      try {
+        if (params.withLock) await params.withLock(detach)
+        else await detach()
+      } catch (err) {
+        if (!(err instanceof TillioRevocationFailedError)) throw err
+        logger.warn('the attached operator could not be revoked, so the environment was not switched', { err })
+        return {
+          status: 'blocked',
+          reason: 'The token of the attached operator could not be revoked. Revoke it in Tillio, remove the operator with "Detach anyway" in the Tillio integration settings and run the preset again.',
+        }
+      }
     }
   }
 
