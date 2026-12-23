@@ -122,12 +122,18 @@ function assertRoleNameAllowed(name: string | undefined | null) {
   }
 }
 
-async function assertActorHoldsRolePermissions(em: EntityManager, ctx: CommandRuntimeContext, role: Role): Promise<void> {
+async function assertActorHoldsRolePermissions(
+  em: EntityManager,
+  ctx: CommandRuntimeContext,
+  role: Role,
+  options: { requireBoundRbac?: boolean } = {},
+): Promise<void> {
   if (!ctx.auth || ctx.systemActor === true) return
   const actorTenantId = normalizeTenantId(ctx.auth.tenantId ?? null) ?? null
   await assertActorCanGrantRoles({
     em,
     rbacService: ctx.container.resolve('rbacService') as RbacService,
+    requireBoundRbac: options.requireBoundRbac,
     actorUserId: ctx.auth.sub,
     tenantId: role.tenantId,
     organizationId: actorTenantId === role.tenantId
@@ -309,6 +315,7 @@ const createRoleCommand: CommandHandler<Record<string, unknown>, Role> = {
         logEntry,
       })
       await lockRoleWriterAuthorizationState(em, [undo.id])
+      await assertRoleUnusedByApiKeys(em, undo.id)
       await em.nativeDelete(RoleAcl, { role: undo.id as unknown as Role })
       if (undo.custom && Object.keys(undo.custom).length) {
         const reset = buildCustomFieldResetMap(undefined, undo.custom)
@@ -588,6 +595,7 @@ const updateRoleCommand: CommandHandler<Record<string, unknown>, Role> = {
       if (liveRole) {
         const revertsName = 'name' in replayInput && liveRole.name !== before.name
         const revertsTenant = 'tenantId' in replayInput && String(liveRole.tenantId) !== before.tenantId
+        if (revertsName) await assertActorHoldsRolePermissions(em, ctx, liveRole, { requireBoundRbac: true })
         if (revertsName || revertsTenant) {
           const assignments = await em.count(UserRole, { role: liveRole, deletedAt: null })
           if (assignments > 0) {

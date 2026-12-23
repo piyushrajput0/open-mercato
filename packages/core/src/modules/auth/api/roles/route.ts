@@ -428,6 +428,7 @@ export const openApi: OpenApiRouteDoc = {
       errors: [
         { status: 400, description: 'Invalid payload', schema: errorResponseSchema },
         { status: 401, description: 'Unauthorized', schema: errorResponseSchema },
+        { status: 403, description: 'The role holds permissions that the caller does not hold', schema: errorResponseSchema },
         { status: 404, description: 'Role not found', schema: errorResponseSchema },
       ],
     },
@@ -439,8 +440,9 @@ export const openApi: OpenApiRouteDoc = {
         { status: 200, description: 'Role deleted', schema: okResponseSchema },
       ],
       errors: [
-        { status: 400, description: 'Role cannot be deleted', schema: errorResponseSchema },
+        { status: 400, description: 'Role cannot be deleted, for example because users or API keys use it', schema: errorResponseSchema },
         { status: 401, description: 'Unauthorized', schema: errorResponseSchema },
+        { status: 403, description: 'The role holds permissions that the caller does not hold', schema: errorResponseSchema },
         { status: 404, description: 'Role not found', schema: errorResponseSchema },
       ],
     },

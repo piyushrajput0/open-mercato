@@ -716,7 +716,7 @@ test.describe('TC-AUTH-065: transaction-bound auth replay concurrency', () => {
         await setRoleAclFeatures(request, adminToken, {
           roleId,
           features: ['auth.roles.manage', 'audit_logs.undo_self'],
-          organizations: null,
+          organizations: [organizationId],
         })
       }
       const keyA = await createReplayApiKey(request, adminToken, {

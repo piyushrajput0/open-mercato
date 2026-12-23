@@ -104,7 +104,7 @@ function roleSnapshot(overrides: Record<string, unknown> = {}) {
 
 function makeHarness(
   initial: Partial<ReplayState> = {},
-  options: { featureAllowed?: boolean; actorSuperAdmin?: boolean } = {},
+  options: { featureAllowed?: boolean; actorSuperAdmin?: boolean; actorFeatures?: string[] } = {},
 ) {
   const state: ReplayState = {
     user: null,
@@ -228,7 +228,7 @@ function makeHarness(
       features:
         options.featureAllowed === false
           ? []
-          : ['auth.users.*', 'auth.roles.manage', 'auth.acl.manage'],
+          : options.actorFeatures ?? ['auth.users.*', 'auth.roles.manage', 'auth.acl.manage'],
       organizations: null,
     })),
     loadAclWithEntityManager: jest.fn(async () => ({
@@ -236,7 +236,7 @@ function makeHarness(
       features:
         options.featureAllowed === false
           ? []
-          : ['auth.users.*', 'auth.roles.manage', 'auth.acl.manage'],
+          : options.actorFeatures ?? ['auth.users.*', 'auth.roles.manage', 'auth.acl.manage'],
       organizations: null,
     })),
     invalidateUserCache: jest.fn(async () => undefined),
@@ -710,7 +710,7 @@ describe('auth command replay authorization', () => {
     const harness = makeHarness({
       role: roleSnapshot(),
       roleAcls: [currentAcl],
-    })
+    }, { actorFeatures: ['auth.roles.*'] })
     const historicalAcl = {
       id: 'acl-historical',
       tenantId: tenantA,
@@ -741,6 +741,49 @@ describe('auth command replay authorization', () => {
       expect.anything(),
     )
     expect(harness.actionLogService.markUndone).toHaveBeenCalledTimes(1)
+  })
+
+  it('denies undoing a rename when the role now holds more than the actor', async () => {
+    const harness = makeHarness({
+      role: roleSnapshot(),
+      roleAcls: [{ id: 'acl-current', tenantId: tenantA, featuresJson: ['sales.*'], isSuperAdmin: false, organizationsJson: null }],
+    })
+    harness.actionLogService.findByUndoToken.mockResolvedValue({
+      id: 'role-rename-log',
+      commandId: 'auth.roles.update',
+      resourceId: roleId,
+      commandPayload: {
+        __redoInput: { id: roleId, name: 'After' },
+        undo: { before: roleSnapshot({ name: 'Before' }), after: roleSnapshot() },
+      },
+    })
+
+    await expect(new CommandBus().undo('role-rename-token', harness.ctx)).rejects.toMatchObject({ status: 403 })
+
+    expect(harness.updateOrmEntity).not.toHaveBeenCalled()
+    expect(harness.rbacService.loadAcl).not.toHaveBeenCalled()
+  })
+
+  it('denies undoing a role creation while an API key uses the role', async () => {
+    const harness = makeHarness({ role: roleSnapshot() })
+    const findRecords = harness.em.find.getMockImplementation()
+    harness.em.find.mockImplementation(async (entity: unknown, ...rest: unknown[]) => (
+      entity === ApiKey ? [{ id: 'key-1', rolesJson: [roleId] }] : findRecords?.(entity, ...rest)
+    ))
+    harness.actionLogService.findByUndoToken.mockResolvedValue({
+      id: 'role-create-log',
+      commandId: 'auth.roles.create',
+      resourceId: roleId,
+      commandPayload: { __redoInput: { name: 'After' }, undo: { after: roleSnapshot() } },
+    })
+
+    await expect(new CommandBus().undo('role-create-token', harness.ctx)).rejects.toMatchObject({
+      status: 400,
+      body: { error: 'Role cannot be deleted while API keys use it' },
+    })
+
+    expect(harness.nativeDelete).not.toHaveBeenCalled()
+    expect(harness.dataEngine.deleteOrmEntity).not.toHaveBeenCalled()
   })
 
   it('rejects a historical password redo before reading or mutating the promoted user', async () => {
