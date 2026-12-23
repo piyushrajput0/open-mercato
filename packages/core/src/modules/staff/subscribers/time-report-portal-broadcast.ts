@@ -4,7 +4,8 @@ import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { emitStaffEvent } from '../events'
 import { matchingOrganizationEventScope } from '@open-mercato/shared/lib/events/organization-scope'
 import { StaffTimeReport } from '../data/entities'
-import { resolvePortalRecipientUserIds } from '../lib/time-tracking/portalRecipients'
+import { filterPortalRecipientsByFeature, resolvePortalRecipientUserIds } from '../lib/time-tracking/portalRecipients'
+import { PORTAL_TIME_REPORTS_VIEW_FEATURE } from '../lib/time-tracking/portalReports'
 
 const logger = createLogger('staff').child({ component: 'subscribers/time-report-portal-broadcast' })
 
@@ -18,7 +19,7 @@ const logger = createLogger('staff').child({ component: 'subscribers/time-report
  * the recipient list is empty and nothing is emitted, so a deployment without the
  * portal installed behaves exactly as it did before.
  *
- * Two invariants this file exists to hold:
+ * Three invariants this file exists to hold:
  *
  *  1. **No recipients, no event.** The portal SSE stream falls back to an
  *     organization-wide audience for a payload with no `recipientUserIds`, and one
@@ -27,6 +28,9 @@ const logger = createLogger('staff').child({ component: 'subscribers/time-report
  *  2. **No money on the wire.** The payload carries the reference and the period
  *     only. Amounts are gated on `staff.timesheets.rates.view`, which SSE cannot
  *     apply, and a portal user never holds it in any case.
+ *  3. **Only users who may read reports.** Recipients are narrowed to the portal
+ *     users holding `portal.time_reports.view`, the same feature the portal
+ *     report API requires, because the stream itself checks no feature.
  *
  * `persistent: true`: a client-visible publication should survive a worker restart.
  */
@@ -90,11 +94,17 @@ export default async function handle(
     const customerId = readId(report.customerId)
     if (!customerId) return
 
-    const recipientUserIds = await resolvePortalRecipientUserIds(em, {
+    const customerUserIds = await resolvePortalRecipientUserIds(em, {
       tenantId,
       organizationId,
       customerId,
     })
+    const recipientUserIds = await filterPortalRecipientsByFeature(
+      em,
+      customerUserIds,
+      { tenantId, organizationId },
+      PORTAL_TIME_REPORTS_VIEW_FEATURE,
+    )
     if (recipientUserIds.length === 0) return
 
     const periodFrom = toIsoDate(report.periodFrom)
