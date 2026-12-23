@@ -4,6 +4,7 @@ const mockFindByEmail = jest.fn()
 const mockCreateToken = jest.fn()
 const mockSendEmail = jest.fn()
 const mockEmit = jest.fn()
+const mockConsumeRecipientMailBudget = jest.fn()
 const mockLoggerError = jest.fn()
 const mockReportError = jest.fn()
 
@@ -25,6 +26,11 @@ jest.mock('@open-mercato/core/modules/customer_accounts/lib/authLinkEmails', () 
 
 jest.mock('@open-mercato/core/modules/customer_accounts/events', () => ({
   emitCustomerAccountsEvent: (...args: unknown[]) => mockEmit(...args),
+}))
+
+jest.mock('@open-mercato/core/modules/auth/lib/rateLimitCheck', () => ({
+  checkAuthRateLimit: jest.fn(),
+  consumeRecipientMailBudget: (...args: unknown[]) => mockConsumeRecipientMailBudget(...args),
 }))
 
 jest.mock('@open-mercato/shared/lib/logger', () => ({
@@ -54,6 +60,7 @@ describe('customer_accounts:password-reset-delivery worker (#8889)', () => {
     mockCreateToken.mockResolvedValue('raw-one-time-token')
     mockSendEmail.mockResolvedValue(undefined)
     mockEmit.mockResolvedValue(undefined)
+    mockConsumeRecipientMailBudget.mockResolvedValue(true)
   })
 
   it('mints the token and delivers the email for a known account', async () => {
@@ -68,6 +75,33 @@ describe('customer_accounts:password-reset-delivery worker (#8889)', () => {
       rawToken: 'raw-one-time-token',
       locale: 'en',
     })
+  })
+
+  it('creates no link and sends no mail once the mail quota of the account is used up', async () => {
+    mockConsumeRecipientMailBudget.mockResolvedValue(false)
+
+    await handle(makeJob('buyer@example.com'), ctx)
+
+    expect(mockConsumeRecipientMailBudget).toHaveBeenCalledWith(expect.any(Object), { email: 'buyer@example.com', tenantId })
+    expect(mockCreateToken).not.toHaveBeenCalled()
+    expect(mockSendEmail).not.toHaveBeenCalled()
+  })
+
+  it('counts a request once when its delivery is attempted again', async () => {
+    mockConsumeRecipientMailBudget.mockResolvedValue(false)
+
+    await handle(makeJob('buyer@example.com'), { ...ctx, attemptNumber: 2 })
+
+    expect(mockConsumeRecipientMailBudget).not.toHaveBeenCalled()
+    expect(mockSendEmail).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the mail quota alone for an unknown account', async () => {
+    mockFindByEmail.mockResolvedValue(null)
+
+    await handle(makeJob('buyer@example.com'), ctx)
+
+    expect(mockConsumeRecipientMailBudget).not.toHaveBeenCalled()
   })
 
   it('renders the delivery email in the locale captured on the request', async () => {

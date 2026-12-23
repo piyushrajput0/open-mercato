@@ -27,7 +27,7 @@ import { runWithCacheTenant } from '@open-mercato/cache'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import type { RateLimitConfig } from '@open-mercato/shared/lib/ratelimit/types'
 import { getCachedRateLimiterService } from '@open-mercato/core/bootstrap'
-import { checkRateLimit, getClientIp, RATE_LIMIT_ERROR_KEY, RATE_LIMIT_ERROR_FALLBACK, RATE_LIMIT_FALLBACK_KEY, RATE_LIMIT_UNAVAILABLE_KEY, RATE_LIMIT_UNAVAILABLE_FALLBACK } from '@open-mercato/shared/lib/ratelimit/helpers'
+import { checkRateLimit, getClientIp, getExactClientIp, RATE_LIMIT_ERROR_KEY, RATE_LIMIT_ERROR_FALLBACK, RATE_LIMIT_FALLBACK_KEY, RATE_LIMIT_UNAVAILABLE_KEY, RATE_LIMIT_UNAVAILABLE_FALLBACK } from '@open-mercato/shared/lib/ratelimit/helpers'
 import { readRateLimitEnabled } from '@open-mercato/shared/lib/ratelimit/config'
 import {
   evaluateRateLimitAdmissionGuard,
@@ -897,7 +897,7 @@ async function routeAdmittedRequest(
           await emitLifecycleEvent(applicationLifecycleEvents.requestRateLimited, {
             ...receivedPayload,
             status: rateLimitError.status,
-            clientIp,
+            clientIp: getExactClientIp(req, rateLimiterService.trustProxyDepth),
             userId: auth?.sub ?? null,
             tenantId: auth?.tenantId ?? null,
             durationMs: Date.now() - startedAt,

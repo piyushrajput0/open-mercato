@@ -95,6 +95,8 @@ describe('network helpers', () => {
     ['fe80::1%eth0', 'fe80:0:0:0::'],
     ['::ffff:203.0.113.7', '203.0.113.7'],
     ['::ffff:cb00:7107', '203.0.113.7'],
+    ['64:ff9b::203.0.113.7', '203.0.113.7'],
+    ['2002:cb00:7107:1::1', '203.0.113.7'],
     ['203.0.113.7', '203.0.113.7'],
     ['not-an-address', 'not-an-address'],
   ])('reduces %s to the client network %s', (address, network) => {

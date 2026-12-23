@@ -107,15 +107,15 @@ export function isPrivateIPv6(address: string): boolean {
 
 /**
  * Reduces an address to the part one network subscriber controls. An IPv6
- * address becomes its /64 network address and an IPv4-mapped IPv6 address
- * becomes the IPv4 address. Any other value is returned unchanged.
+ * address becomes its /64 network address and an IPv6 address that carries an
+ * IPv4 address becomes that address. Any other value is returned unchanged.
  */
 export function toClientNetworkAddress(address: string): string {
   if (isIP(address) !== 6) return address
   const segments = expandIPv6(address.split('%')[0])
   if (!segments) return address
-  const isMapped = segments.slice(0, 5).every((segment) => segment === 0) && segments[5] === 0xffff
-  if (isMapped) return ipv4FromHexSegments(segments[6], segments[7])
+  const embedded = embeddedIPv4FromIPv6(segments)
+  if (embedded) return embedded
   return `${segments.slice(0, 4).map((segment) => segment.toString(16)).join(':')}::`
 }
 

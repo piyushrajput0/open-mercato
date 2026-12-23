@@ -11,7 +11,7 @@ import {
   RATE_LIMIT_UNAVAILABLE_KEY,
   RATE_LIMIT_UNAVAILABLE_FALLBACK,
 } from '@open-mercato/shared/lib/ratelimit/helpers'
-import { readRateLimitEnabled } from '@open-mercato/shared/lib/ratelimit/config'
+import { readRateLimitConfig, readRateLimitEnabled } from '@open-mercato/shared/lib/ratelimit/config'
 import { reportTelemetryError } from '@open-mercato/shared/lib/telemetry/runtime'
 import type { RateLimitConfig } from '@open-mercato/shared/lib/ratelimit/types'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
@@ -43,6 +43,13 @@ export function resetTrustProxyDepthWarning(): void {
   warnedTrustProxyDepthZero = false
 }
 
+function isOptInTestMode(): boolean {
+  return process.env.NODE_ENV !== 'production'
+    && parseBooleanWithDefault(process.env.OM_INTEGRATION_TEST, false)
+    && process.env.OM_TEST_MODE === '1'
+    && process.env.OM_TEST_AUTH_RATE_LIMIT_MODE === 'opt-in'
+}
+
 export interface CheckAuthRateLimitOptions {
   req: Request
   requireShared?: boolean
@@ -58,11 +65,6 @@ export interface CheckAuthRateLimitOptions {
   useSignedClientCookieWithoutTrustedIp?: boolean
   /** Raw identifier for compound key (e.g., email). Hashed internally before use. */
   compoundIdentifier?: string
-  /**
-   * Quota for `compoundIdentifier` alone, whatever the client address is. Use it for
-   * endpoints that send mail to the address in the request.
-   */
-  recipientConfig?: RateLimitConfig
 }
 
 export interface CheckAuthRateLimitResult {
@@ -74,7 +76,6 @@ export interface CheckAuthRateLimitResult {
  * Auth rate limiting fails open by default. Required shared enforcement fails closed.
  * Layer 1: IP check with ipConfig, or a shared fallback quota for anonymous clients.
  * Layer 2 (optional): compound IP + hashed identifier check with compoundConfig.
- * Layer 3 (optional): hashed identifier check with recipientConfig, across all clients.
  * Opted-in anonymous clients check the identifier before consuming the fallback quota.
  */
 export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Promise<CheckAuthRateLimitResult> {
@@ -83,11 +84,7 @@ export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Pr
   try {
     if (failClosed && !readRateLimitEnabled()) return { error: null, compoundKey: null }
 
-    const isIntegrationTestMode = process.env.NODE_ENV !== 'production'
-      && parseBooleanWithDefault(process.env.OM_INTEGRATION_TEST, false)
-      && process.env.OM_TEST_MODE === '1'
-      && process.env.OM_TEST_AUTH_RATE_LIMIT_MODE === 'opt-in'
-    if (isIntegrationTestMode) {
+    if (isOptInTestMode()) {
       const rateLimitHeader = options.req.headers.get('x-om-test-rate-limit')
       if (rateLimitHeader !== 'on') {
         return { error: null, compoundKey: null }
@@ -109,7 +106,7 @@ export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Pr
     if (options.ipCheck === 'trusted-only' && !clientIp) {
       return { error: null, compoundKey: null }
     }
-    const emailHash = (options.compoundConfig || options.recipientConfig) && options.compoundIdentifier
+    const emailHash = options.compoundConfig && options.compoundIdentifier
       ? computeEmailHash(options.compoundIdentifier)
       : null
     const verifiedClientId = !clientIp && emailHash && options.useSignedClientCookieWithoutTrustedIp
@@ -162,13 +159,6 @@ export async function checkAuthRateLimit(options: CheckAuthRateLimitOptions): Pr
       if (compoundError) return { error: compoundError, compoundKey }
     }
 
-    if (options.recipientConfig && emailHash) {
-      const recipientConfig = failClosed ? { ...options.recipientConfig, requireShared: true } : options.recipientConfig
-      const recipientError = await checkRateLimit(rateLimiterService, recipientConfig, emailHash, errorMessage, ...enforcementOptions)
-      if (failClosed && recipientError?.status === 503) return reportRateLimitOutage(recipientError)
-      if (recipientError) return { error: recipientError, compoundKey }
-    }
-
     return { error: null, compoundKey }
   } catch (error) {
     if (failClosed) return reportRateLimitOutage(rateLimitUnavailableResponse(unavailableMessage))
@@ -183,6 +173,35 @@ function reportRateLimitOutage(response: NextResponse): CheckAuthRateLimitResult
     code: 'auth.staff_login_rate_limit_unavailable',
   })
   return { error: response, compoundKey: null }
+}
+
+/**
+ * Spends one mail of a person's quota and tells whether it may be sent.
+ *
+ * Call it for an account that was found, before a new link is created. Requests for unknown
+ * accounts or other tenants then use nothing up, and a refused request leaves the last link valid.
+ * No mail is sent when the shared store that this limit needs is unavailable.
+ */
+export async function consumeRecipientMailBudget(
+  config: RateLimitConfig,
+  recipient: { email: string; tenantId: string | null },
+): Promise<boolean> {
+  if (isOptInTestMode()) return true
+  const rateLimiterService = getCachedRateLimiterService()
+  if (!rateLimiterService) return true
+  const globalConfig = readRateLimitConfig()
+  const requireShared = rateLimiterService.sharedEnabled
+    || (globalConfig.enabled && !globalConfig.providerId && globalConfig.strategy === 'redis')
+  const result = await rateLimiterService.consume(
+    `${recipient.tenantId ?? 'global'}:${computeEmailHash(recipient.email)}`,
+    { ...config, requireShared },
+  )
+  if (result.degraded) {
+    logger.error('Mail not sent, the recipient limit could not be checked', { limiter: config.keyPrefix })
+    return false
+  }
+  if (!result.allowed) logger.warn('Mail not sent, the recipient reached the hourly limit', { limiter: config.keyPrefix })
+  return result.allowed
 }
 
 /**

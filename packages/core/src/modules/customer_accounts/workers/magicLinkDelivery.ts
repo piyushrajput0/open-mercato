@@ -5,6 +5,8 @@ import { CustomerUserService } from '@open-mercato/core/modules/customer_account
 import { CustomerTokenService } from '@open-mercato/core/modules/customer_accounts/services/customerTokenService'
 import { sendCustomerMagicLinkEmail } from '@open-mercato/core/modules/customer_accounts/lib/authLinkEmails'
 import { MAGIC_LINK_DELIVERY_QUEUE, type AuthLinkDeliveryJobPayload } from '@open-mercato/core/modules/customer_accounts/lib/authLinkQueue'
+import { consumeRecipientMailBudget } from '@open-mercato/core/modules/auth/lib/rateLimitCheck'
+import { customerMagicLinkRecipientRateLimitConfig } from '@open-mercato/core/modules/customer_accounts/lib/rateLimiter'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import { getTelemetryRuntime } from '@open-mercato/shared/lib/telemetry/runtime'
 
@@ -22,7 +24,7 @@ export const metadata: WorkerMeta = {
 
 export default async function handle(
   job: QueuedJob<AuthLinkDeliveryJobPayload>,
-  _ctx: HandlerContext,
+  ctx: HandlerContext,
 ): Promise<void> {
   const { email, tenantId, locale } = job.payload
   const container = await createRequestContainer()
@@ -31,6 +33,8 @@ export default async function handle(
 
   const user = await customerUserService.findByEmail(email, tenantId)
   if (!user) return
+  const isFirstAttempt = ctx.attemptNumber <= 1
+  if (isFirstAttempt && !(await consumeRecipientMailBudget(customerMagicLinkRecipientRateLimitConfig, { email, tenantId }))) return
 
   const rawToken = await customerTokenService.createMagicLink(user.id, tenantId)
 

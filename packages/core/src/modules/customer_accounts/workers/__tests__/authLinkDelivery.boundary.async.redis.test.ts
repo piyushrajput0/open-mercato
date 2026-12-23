@@ -211,6 +211,10 @@ jest.mock('@open-mercato/core/modules/customer_accounts/lib/resolveTenantContext
   }
 })
 
+jest.mock('@open-mercato/core/modules/auth/lib/rateLimitCheck', () => ({
+  consumeRecipientMailBudget: jest.fn(async () => true),
+}))
+
 jest.mock('@open-mercato/core/modules/customer_accounts/lib/rateLimiter', () => ({
   checkAuthRateLimit: jest.fn(async () => ({ error: null })),
   customerPasswordResetRateLimitConfig: {},

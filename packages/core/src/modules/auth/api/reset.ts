@@ -18,7 +18,7 @@ import notificationTypes from '@open-mercato/core/modules/auth/notifications'
 import { z } from 'zod'
 import { rateLimitErrorSchema } from '@open-mercato/shared/lib/ratelimit/helpers'
 import { readEndpointRateLimitConfig } from '@open-mercato/shared/lib/ratelimit/config'
-import { checkAuthRateLimit } from '@open-mercato/core/modules/auth/lib/rateLimitCheck'
+import { checkAuthRateLimit, consumeRecipientMailBudget } from '@open-mercato/core/modules/auth/lib/rateLimitCheck'
 import { mapSecurityEmailUrlError, toSecurityEmailUrl } from '@open-mercato/shared/lib/url'
 import { withTenantHintUrl } from '@open-mercato/core/modules/auth/lib/tenantHint'
 import { createLogger } from '@open-mercato/shared/lib/logger'
@@ -35,6 +35,7 @@ const resetRateLimitConfig = readEndpointRateLimitConfig('RESET', {
 const resetIpRateLimitConfig = readEndpointRateLimitConfig('RESET_IP', {
   points: 10, duration: 60, blockDuration: 60, keyPrefix: 'reset-ip',
 })
+
 const resetRecipientRateLimitConfig = readEndpointRateLimitConfig('RESET_RECIPIENT', {
   points: 5, duration: 3600, keyPrefix: 'reset-recipient',
 })
@@ -44,10 +45,10 @@ const resetRecipientRateLimitConfig = readEndpointRateLimitConfig('RESET_RECIPIE
 export async function POST(req: Request) {
   const form = await req.formData()
   const email = String(form.get('email') ?? '')
-  // Rate limit — all layers are checked before validation and DB work
+  // Rate limit — two layers, both checked before validation and DB work
   const { error: rateLimitError } = await checkAuthRateLimit({
     req, ipConfig: resetIpRateLimitConfig, compoundConfig: resetRateLimitConfig, compoundIdentifier: email,
-    isolateByIdentifierWithoutTrustedIp: true, recipientConfig: resetRecipientRateLimitConfig,
+    isolateByIdentifierWithoutTrustedIp: true,
   })
   if (rateLimitError) return rateLimitError
   const tenantIdField = form.get('tenantId')
@@ -77,7 +78,12 @@ export async function POST(req: Request) {
         { kind: 'identity', tenantId: null, source: 'identity', operation: 'auth.reset' },
         () => runWithCacheTenant(null, () => runInOwnedRequestScope(async () => {
           const container = await createRequestContainer()
-          return container.resolve<AuthService>('authService').requestPasswordReset(requestedEmail, requestedTenantId)
+          return container.resolve<AuthService>('authService').requestPasswordReset(requestedEmail, requestedTenantId, {
+            canSendTo: (user) => consumeRecipientMailBudget(resetRecipientRateLimitConfig, {
+              email: requestedEmail,
+              tenantId: user.tenantId ? String(user.tenantId) : null,
+            }),
+          })
         })),
       )
       if (!reset) return

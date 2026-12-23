@@ -46,6 +46,7 @@ jest.mock('@open-mercato/core/modules/auth/lib/emailHash', () => ({
 
 import {
   checkAuthRateLimit,
+  consumeRecipientMailBudget,
   resetAuthRateLimit,
   resetTrustProxyDepthWarning,
 } from '@open-mercato/core/modules/auth/lib/rateLimitCheck'
@@ -61,11 +62,12 @@ function makeRequest(): Request {
   return new Request('http://localhost/api/auth/login', { method: 'POST' })
 }
 
-function makeFakeService(overrides?: Partial<{ trustProxyDepth: number; delete: jest.Mock; get: jest.Mock }>) {
+function makeFakeService(overrides?: Partial<{ trustProxyDepth: number; delete: jest.Mock; get: jest.Mock; consume: jest.Mock }>) {
   return {
     trustProxyDepth: overrides?.trustProxyDepth ?? 1,
     delete: overrides?.delete ?? jest.fn(),
     get: overrides?.get ?? jest.fn().mockResolvedValue(null),
+    consume: overrides?.consume ?? jest.fn(),
   }
 }
 
@@ -196,30 +198,6 @@ describe('checkAuthRateLimit', () => {
       }
       expect((await attempt('2001:db8:1:2::ffff')).error?.status).toBe(429)
       expect((await attempt('2001:db8:1:3::1')).error).toBeNull()
-    } finally {
-      await service.destroy()
-    }
-  })
-
-  it('limits requests for one recipient across client addresses', async () => {
-    const { RateLimiterService } = jest.requireActual<typeof import('@open-mercato/shared/lib/ratelimit/service')>('@open-mercato/shared/lib/ratelimit/service')
-    const actualHelpers = jest.requireActual<typeof import('@open-mercato/shared/lib/ratelimit/helpers')>('@open-mercato/shared/lib/ratelimit/helpers')
-    const service = new RateLimiterService({ enabled: true, strategy: 'memory', keyPrefix: 'recipient', trustProxyDepth: 1 })
-    mockGetCachedRateLimiterService.mockReturnValue(service)
-    mockGetClientIp.mockImplementation(actualHelpers.getClientIp)
-    mockCheckRateLimit.mockImplementation(actualHelpers.checkRateLimit)
-    const request = (address: string, email: string) => checkAuthRateLimit({
-      req: new Request('http://localhost/api/auth/reset', { method: 'POST', headers: { 'x-forwarded-for': address } }),
-      ipConfig,
-      compoundConfig,
-      compoundIdentifier: email,
-      recipientConfig: { points: 2, duration: 3600, keyPrefix: 'reset-recipient' },
-    })
-    try {
-      expect((await request('203.0.113.1', 'staff@example.test')).error).toBeNull()
-      expect((await request('203.0.113.2', 'staff@example.test')).error).toBeNull()
-      expect((await request('203.0.113.3', 'staff@example.test')).error?.status).toBe(429)
-      expect((await request('203.0.113.3', 'other@example.test')).error).toBeNull()
     } finally {
       await service.destroy()
     }
@@ -570,5 +548,41 @@ describe('resetAuthRateLimit', () => {
     mockGetCachedRateLimiterService.mockReturnValue(makeFakeService({ delete: deleteFn }))
 
     await expect(resetAuthRateLimit('key', compoundConfig)).resolves.toBeUndefined()
+  })
+})
+
+describe('consumeRecipientMailBudget', () => {
+  const config = { points: 2, duration: 3600, keyPrefix: 'reset-recipient' }
+  const originalStrategy = process.env.RATE_LIMIT_STRATEGY
+
+  afterEach(() => {
+    if (originalStrategy === undefined) delete process.env.RATE_LIMIT_STRATEGY
+    else process.env.RATE_LIMIT_STRATEGY = originalStrategy
+  })
+
+  it('caps the mails of one person in one tenant', async () => {
+    const { RateLimiterService } = jest.requireActual<typeof import('@open-mercato/shared/lib/ratelimit/service')>('@open-mercato/shared/lib/ratelimit/service')
+    const service = new RateLimiterService({ enabled: true, strategy: 'memory', keyPrefix: 'recipient', trustProxyDepth: 1 })
+    mockGetCachedRateLimiterService.mockReturnValue(service)
+    try {
+      const send = (email: string, tenantId: string | null) => consumeRecipientMailBudget(config, { email, tenantId })
+      expect(await send('staff@example.test', 'tenant-1')).toBe(true)
+      expect(await send('staff@example.test', 'tenant-1')).toBe(true)
+      expect(await send('staff@example.test', 'tenant-1')).toBe(false)
+      expect(await send('staff@example.test', 'tenant-2')).toBe(true)
+      expect(await send('other@example.test', 'tenant-1')).toBe(true)
+    } finally {
+      await service.destroy()
+    }
+  })
+
+  it('sends nothing when the shared store it needs is unavailable', async () => {
+    process.env.RATE_LIMIT_STRATEGY = 'redis'
+    const consume = jest.fn(async () => ({ allowed: true, degraded: true, remainingPoints: 1, msBeforeNext: 0, consumedPoints: 0 }))
+    mockGetCachedRateLimiterService.mockReturnValue(makeFakeService({ consume }))
+
+    await expect(consumeRecipientMailBudget(config, { email: 'staff@example.test', tenantId: null })).resolves.toBe(false)
+    expect(mockLogger.error).toHaveBeenCalledTimes(1)
+    expect(consume).toHaveBeenCalledWith(expect.stringMatching(/^global:/), { ...config, requireShared: true })
   })
 })

@@ -186,6 +186,26 @@ describe('AuthService', () => {
     expect(row.token).not.toBe(rawToken)
   })
 
+  it('keeps the last reset link when no further mail may be sent to the account', async () => {
+    const { em } = makeEm()
+    const user = { id: 'user-1', email: 'user@example.com' }
+    mockFindWithDecryption.mockResolvedValueOnce([user])
+    const canSendTo = jest.fn(async () => false)
+
+    await expect(new AuthService(em).requestPasswordReset(user.email, undefined, { canSendTo })).resolves.toBeNull()
+    expect(canSendTo).toHaveBeenCalledWith(user)
+    expect(em.transactional).not.toHaveBeenCalled()
+  })
+
+  it('asks for no mail quota when the account is unknown', async () => {
+    const { em } = makeEm()
+    mockFindWithDecryption.mockResolvedValueOnce([])
+    const canSendTo = jest.fn(async () => true)
+
+    await expect(new AuthService(em).requestPasswordReset('nobody@example.com', undefined, { canSendTo })).resolves.toBeNull()
+    expect(canSendTo).not.toHaveBeenCalled()
+  })
+
   it('does not issue a reset link when the email changed while acquiring its user lock', async () => {
     const { em } = makeEm()
     const user = { id: 'user-1', email: 'old@example.com' }

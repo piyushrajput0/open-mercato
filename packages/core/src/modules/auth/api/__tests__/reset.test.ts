@@ -13,6 +13,7 @@ import { registerSystemEmailProviderConfigResolver } from '@open-mercato/core/mo
 const mockRequestPasswordReset = jest.fn()
 const mockSendEmail = jest.fn()
 const mockCheckAuthRateLimit = jest.fn()
+const mockConsumeRecipientMailBudget = jest.fn()
 const mockIsUserEffectivelySuperAdmin = jest.fn()
 const mockFindOneWithDecryption = jest.fn()
 const mockResetPasswordEmail = jest.fn<unknown, [{ resetUrl: string }]>((props) => props)
@@ -88,6 +89,7 @@ jest.mock('@open-mercato/core/modules/auth/notifications', () => ({
 
 jest.mock('@open-mercato/core/modules/auth/lib/rateLimitCheck', () => ({
   checkAuthRateLimit: jest.fn((args: unknown) => mockCheckAuthRateLimit(args)),
+  consumeRecipientMailBudget: (...args: unknown[]) => mockConsumeRecipientMailBudget(...args),
 }))
 
 jest.mock('@open-mercato/shared/lib/ratelimit/config', () => ({
@@ -212,20 +214,25 @@ describe('POST /api/auth/reset', () => {
     expect(mockRequestPasswordReset).not.toHaveBeenCalled()
   })
 
-  test('asks for a quota per recipient, whatever the client address is', async () => {
+  test.each([true, false])('asks for the mail quota of the account that was found: %p', async (allowed) => {
+    mockConsumeRecipientMailBudget.mockResolvedValue(allowed)
+
     await runReset(makeResetRequest('https://app.example.com/api/auth/reset'))
 
-    expect(mockCheckAuthRateLimit).toHaveBeenCalledWith(expect.objectContaining({
-      compoundIdentifier: 'staff@example.com',
-      recipientConfig: expect.any(Object),
-    }))
+    expect(mockConsumeRecipientMailBudget).not.toHaveBeenCalled()
+    const [, , options] = mockRequestPasswordReset.mock.calls[0]
+    await expect(options.canSendTo(tenantUser)).resolves.toBe(allowed)
+    expect(mockConsumeRecipientMailBudget).toHaveBeenCalledWith(
+      expect.any(Object),
+      { email: 'staff@example.com', tenantId: 'tenant-1' },
+    )
   })
 
   test('builds the reset link from APP_URL', async () => {
     const res = await runReset(makeResetRequest('https://app.example.com/api/auth/reset'))
 
     expect(res.status).toBe(200)
-    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined)
+    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined, { canSendTo: expect.any(Function) })
     expect(mockResetPasswordEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         resetUrl: 'https://app.example.com/reset/reset-token-1',
@@ -257,7 +264,7 @@ describe('POST /api/auth/reset', () => {
     const res = await runReset(makeResetRequest('http://127.0.0.1:5001/api/auth/reset'))
 
     expect(res.status).toBe(200)
-    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined)
+    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined, { canSendTo: expect.any(Function) })
     expect(mockResetPasswordEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         resetUrl: 'http://localhost:3000/reset/reset-token-1',
@@ -279,7 +286,7 @@ describe('POST /api/auth/reset', () => {
     }))
 
     expect(res.status).toBe(200)
-    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined)
+    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined, { canSendTo: expect.any(Function) })
     expect(mockResetPasswordEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         resetUrl: 'http://127.0.0.1:3000/reset/reset-token-1',
@@ -368,7 +375,7 @@ describe('POST /api/auth/reset', () => {
 
     expect(res.status).toBe(200)
     expect(body).toEqual({ ok: true })
-    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined)
+    expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', undefined, { canSendTo: expect.any(Function) })
   })
 
   test('keeps the generic reset response and skips delivery when the privilege check fails', async () => {
@@ -476,7 +483,7 @@ describe('POST /api/auth/reset', () => {
 
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({ ok: true })
-      expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', selectedTenantId)
+      expect(mockRequestPasswordReset).toHaveBeenCalledWith('staff@example.com', selectedTenantId, { canSendTo: expect.any(Function) })
       expect(mockResetPasswordEmail).toHaveBeenCalledWith(expect.objectContaining({
         resetUrl: `https://app.example.com/reset/reset-token-1?tenant=${selectedTenantId}`,
       }))

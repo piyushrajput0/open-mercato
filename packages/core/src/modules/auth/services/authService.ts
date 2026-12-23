@@ -226,7 +226,11 @@ export class AuthService {
     return { user, roles, session: sess }
   }
 
-  async requestPasswordReset(email: string, tenantId?: string) {
+  async requestPasswordReset(
+    email: string,
+    tenantId?: string,
+    options: { canSendTo?: (user: User) => Promise<boolean> } = {},
+  ) {
     let user: User | null
     if (tenantId) {
       user = await this.findUserByEmailAndTenant(email, tenantId)
@@ -235,6 +239,7 @@ export class AuthService {
       user = users.length === 1 ? users[0] : null
     }
     if (!user) return null
+    if (options.canSendTo && !(await options.canSendTo(user))) return null
     const requestedEmail = user.email
     return this.em.transactional(async (txEm) => {
       const currentUser = await this.findLockedSessionUser(txEm, user)
