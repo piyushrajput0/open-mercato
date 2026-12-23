@@ -75,10 +75,12 @@ export class FullTextSearchStrategy implements SearchStrategy {
   }
 
   async delete(entityId: EntityId, recordId: string, tenantId: string): Promise<void> {
+    if (this.driver.deleteRecord) return this.driver.deleteRecord(entityId, recordId, tenantId)
     return this.driver.delete(recordId, tenantId)
   }
 
-  async deleteAndWait(_entityId: EntityId, recordId: string, tenantId: string): Promise<void> {
+  async deleteAndWait(entityId: EntityId, recordId: string, tenantId: string): Promise<void> {
+    if (this.driver.deleteRecord) return this.driver.deleteRecord(entityId, recordId, tenantId, { wait: true })
     if (!this.driver.deleteAndWait) {
       throw new Error('[internal] Full-text driver cannot acknowledge deletion')
     }
@@ -125,7 +127,7 @@ export class FullTextSearchStrategy implements SearchStrategy {
     }
     const recordIds = await this.listAllDocumentIds(entityId, tenantId, organizationId ?? null)
     for (const recordId of recordIds) {
-      await this.driver.delete(recordId, tenantId)
+      await this.delete(entityId, recordId, tenantId)
     }
   }
 

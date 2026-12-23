@@ -95,7 +95,7 @@ export function createMeilisearchDriver(
     throw new Error(`[internal] Meilisearch ${operation} task ${task.uid} ended with status ${task.status}${errorCode}`)
   }
 
-  async function deleteByFilter(tenantId: string, filter: string): Promise<void> {
+  async function deleteByFilter(tenantId: string, filter: string, wait = true): Promise<void> {
     const meiliClient = getClient()
     const indexName = buildIndexName(tenantId)
     let enqueued: { taskUid?: unknown } | null | undefined
@@ -108,7 +108,7 @@ export function createMeilisearchDriver(
       }
       throw error
     }
-    await waitForDeletionTask(meiliClient, enqueued, 'deleteByFilter', indexName)
+    if (wait) await waitForDeletionTask(meiliClient, enqueued, 'deleteByFilter', indexName)
   }
 
   function buildFilters(options: FullTextSearchQuery): string[] {
@@ -154,7 +154,7 @@ export function createMeilisearchDriver(
     const index = meiliClient.index(indexName)
     await index.updateSettings({
       searchableAttributes: ['*'],
-      filterableAttributes: ['_entityId', '_organizationId'],
+      filterableAttributes: ['_id', '_entityId', '_organizationId'],
       sortableAttributes: ['_indexedAt'],
       typoTolerance: {
         enabled: true,
@@ -332,6 +332,20 @@ export function createMeilisearchDriver(
       if (task.status !== 'succeeded' && task.error?.code !== 'index_not_found') {
         throw new Error(`[internal] Meilisearch deletion task ${task.uid} ended with status ${task.status}`)
       }
+    },
+
+    async deleteRecord(
+      entityId: EntityId,
+      recordId: string,
+      tenantId: string,
+      options?: { wait?: boolean },
+    ): Promise<void> {
+      await ensureIndex(buildIndexName(tenantId))
+      await deleteByFilter(
+        tenantId,
+        `_entityId = "${escapeFilterValue(entityId)}" AND _id = "${escapeFilterValue(recordId)}"`,
+        options?.wait === true,
+      )
     },
 
     async bulkIndex(docs: FullTextSearchDocument[]): Promise<void> {

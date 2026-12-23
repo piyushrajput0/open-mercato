@@ -100,7 +100,7 @@ describe('search postErase driver', () => {
   })
 
   it('keeps Meilisearch refs pending on timeout and failure until a retry is acknowledged', async () => {
-    const deleteDocument = jest.fn()
+    const deleteDocuments = jest.fn()
       .mockResolvedValueOnce({ taskUid: 41, status: 'enqueued' })
       .mockResolvedValueOnce({ taskUid: 42, status: 'enqueued' })
       .mockResolvedValueOnce({ taskUid: 43, status: 'enqueued' })
@@ -110,7 +110,8 @@ describe('search postErase driver', () => {
       .mockResolvedValueOnce({ uid: 43, status: 'succeeded' })
     jest.mocked(Meilisearch).mockImplementation(() => ({
       health: jest.fn().mockRejectedValue(new Error('Health probe unavailable')),
-      index: jest.fn(() => ({ deleteDocument })),
+      createIndex: jest.fn().mockResolvedValue({}),
+      index: jest.fn(() => ({ deleteDocuments, updateSettings: jest.fn().mockResolvedValue({}) })),
       tasks: { waitForTask },
     }) as unknown as Meilisearch)
 
@@ -137,7 +138,7 @@ describe('search postErase driver', () => {
     const acknowledged = await handler.postErase(context, { dryRun: false, previousPending: failed.pending })
     expect(acknowledged).toMatchObject({ deleted: 1, pending: null })
     expect(waitForTask.mock.calls.map(([uid]) => uid)).toEqual([41, 42, 43])
-    expect(deleteDocument).toHaveBeenCalledTimes(3)
+    expect(deleteDocuments).toHaveBeenCalledTimes(3)
   })
 
   it.each([false, true])('acknowledges vector deletion with embedding availability %s and retries backend outages', async (available) => {

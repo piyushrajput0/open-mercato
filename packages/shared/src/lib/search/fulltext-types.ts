@@ -104,6 +104,11 @@ export interface FullTextSearchDriver {
   index(doc: FullTextSearchDocument): Promise<void>
   delete(recordId: string, tenantId: string): Promise<void>
   deleteAndWait?(recordId: string, tenantId: string): Promise<void>
+  /**
+   * Deletes one record of one type, and is used instead of `delete` and `deleteAndWait` when a
+   * driver has it. Two types can use the same record id, so a delete by id alone can hit the wrong one.
+   */
+  deleteRecord?(entityId: EntityId, recordId: string, tenantId: string, options?: { wait?: boolean }): Promise<void>
 
   // Batch operations (optional)
   bulkIndex?(docs: FullTextSearchDocument[]): Promise<void>
