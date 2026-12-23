@@ -1,6 +1,12 @@
-import { CronExpressionParser } from 'cron-parser'
+import { CronExpressionParser, type CronExpressionOptions } from 'cron-parser'
+import { MAX_CRON_EXPRESSION_LENGTH } from '@open-mercato/shared/lib/schedule/cron'
 
-const parseExpression = CronExpressionParser.parse.bind(CronExpressionParser)
+function parseExpression(cronExpression: string, options?: CronExpressionOptions) {
+  if (cronExpression.length > MAX_CRON_EXPRESSION_LENGTH) {
+    throw new Error(`Cron expression cannot be longer than ${MAX_CRON_EXPRESSION_LENGTH} characters`)
+  }
+  return CronExpressionParser.parse(cronExpression, options)
+}
 
 export interface CronParseResult {
   isValid: boolean
@@ -115,7 +121,7 @@ export function validateCronExpression(
  */
 export function validateCron(cronExpression: string): boolean {
   // Explicitly reject empty strings
-  if (!cronExpression || cronExpression.trim() === '') {
+  if (!cronExpression || cronExpression.length > MAX_CRON_EXPRESSION_LENGTH || cronExpression.trim() === '') {
     return false
   }
   

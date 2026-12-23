@@ -14,6 +14,15 @@ function fieldErrorsFor(result: ReturnType<typeof createSyncScheduleSchema.safeP
   return result.error.flatten().fieldErrors
 }
 
+describe('schedule value length', () => {
+  it.each(['cron', 'interval'] as const)('rejects an oversized %s value on create and update', (scheduleType) => {
+    const oversized = { scheduleType, scheduleValue: `${'*,'.repeat(5000)}* * * * *` }
+
+    expect(createSyncScheduleSchema.safeParse({ ...baseCreatePayload, ...oversized }).success).toBe(false)
+    expect(updateSyncScheduleSchema.safeParse({ scheduleValue: oversized.scheduleValue }).success).toBe(false)
+  })
+})
+
 describe('createSyncScheduleSchema', () => {
   it('accepts the documented interval format', () => {
     expect(createSyncScheduleSchema.safeParse(baseCreatePayload).success).toBe(true)

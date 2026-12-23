@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_CRON_EXPRESSION_LENGTH } from '@open-mercato/shared/lib/schedule/cron'
 import { isValidScheduleInterval } from '@open-mercato/shared/lib/schedule/interval'
 import { SCHEDULE_VALUE_FIELD, SCHEDULE_VALUE_FORMAT_MESSAGES } from '../lib/schedule-value'
 
@@ -100,7 +101,7 @@ export const createSyncScheduleSchema = z.object({
   entityType: z.string().min(1),
   direction: z.enum(['import', 'export']),
   scheduleType: z.enum(['cron', 'interval']),
-  scheduleValue: z.string().min(1),
+  scheduleValue: z.string().min(1).max(MAX_CRON_EXPRESSION_LENGTH),
   timezone: z.string().min(1).default('UTC'),
   fullSync: z.boolean().default(false),
   isEnabled: z.boolean().default(true),
@@ -111,7 +112,7 @@ export const updateSyncScheduleSchema = z.object({
   entityType: z.string().min(1).optional(),
   direction: z.enum(['import', 'export']).optional(),
   scheduleType: z.enum(['cron', 'interval']).optional(),
-  scheduleValue: z.string().min(1).optional(),
+  scheduleValue: z.string().min(1).max(MAX_CRON_EXPRESSION_LENGTH).optional(),
   timezone: z.string().min(1).optional(),
   fullSync: z.boolean().optional(),
   isEnabled: z.boolean().optional(),
