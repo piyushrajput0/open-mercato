@@ -7,6 +7,7 @@ import { commandRegistry } from '@open-mercato/shared/lib/commands/registry'
 import { isCrudHttpError } from '@open-mercato/shared/lib/crud/errors'
 import { OPTIMISTIC_LOCK_HEADER_NAME } from '@open-mercato/shared/lib/crud/optimistic-lock-headers'
 import { ActionLog } from '../../../audit_logs/data/entities'
+import { Dictionary, DictionaryEntry } from '../../../dictionaries/data/entities'
 import {
   SalesOrder,
   SalesOrderAdjustment,
@@ -850,9 +851,12 @@ describe('sales order header writers share the parent order lock (#6463)', () =>
   })
 })
 
-type QuoteTrace = { trace: string[]; lockQueries: LockQueryRecord[] }
+type QuoteTrace = { trace: string[]; lockQueries: LockQueryRecord[]; quote?: SalesQuote }
 
-function createQuoteContext(record: QuoteTrace): CommandRuntimeContext {
+const DRAFT_STATUS_ENTRY_ID = '55555555-5555-4555-8555-555555555555'
+const SENT_STATUS_ENTRY_ID = '66666666-6666-4666-8666-666666666666'
+
+function createQuoteContext(record: QuoteTrace, quoteOverrides: Partial<SalesQuote> = {}): CommandRuntimeContext {
   let active = false
   const quote = Object.assign(new SalesQuote(), {
     id: QUOTE_ID,
@@ -861,7 +865,9 @@ function createQuoteContext(record: QuoteTrace): CommandRuntimeContext {
     currencyCode: 'USD',
     deletedAt: null,
     updatedAt: new Date(INITIAL_VERSION),
+    ...quoteOverrides,
   })
+  record.quote = quote
   const line = Object.assign(new SalesQuoteLine(), {
     id: QUOTE_LINE_ID,
     quote,
@@ -898,7 +904,9 @@ function createQuoteContext(record: QuoteTrace): CommandRuntimeContext {
     commit: async () => { active = false; record.trace.push('commit') },
     rollback: async () => { active = false; record.trace.push('rollback') },
     isInTransaction: () => active,
-    findOne: async (entity: EntityConstructor, _where: Record<string, unknown>, options?: FindOptions) => {
+    findOne: async (entity: EntityConstructor, where: Record<string, unknown>, options?: FindOptions) => {
+      if (entity === Dictionary) return { id: 'sales-order-status' }
+      if (entity === DictionaryEntry && where.normalizedValue === 'draft') return { id: DRAFT_STATUS_ENTRY_ID }
       if (entity !== SalesQuote) return null
       record.trace.push(options?.refresh ? 'quote-refresh' : 'quote-read')
       return quote
@@ -980,5 +988,38 @@ describe('sales quote header writers share the parent quote lock (#6463)', () =>
         { column: 'deleted_at', operator: 'is', value: null },
       ],
     }])
+  })
+
+  it.each(quoteHeaderWriters)('ends the acceptance link of a sent quote on the %s', async (_name, commandId, input) => {
+    const record: QuoteTrace = { trace: [], lockQueries: [] }
+    const ctx = createQuoteContext(record, {
+      status: 'sent',
+      statusEntryId: SENT_STATUS_ENTRY_ID,
+      acceptanceToken: 'customer-link',
+      sentAt: new Date('2026-12-01T00:00:00.000Z'),
+    })
+    await registeredCommand<unknown, object>(commandId).execute(input, ctx)
+    expect(record.quote).toMatchObject({
+      acceptanceToken: null,
+      sentAt: null,
+      status: 'draft',
+      statusEntryId: DRAFT_STATUS_ENTRY_ID,
+    })
+  })
+
+  it.each(quoteHeaderWriters)('keeps the status of a quote that was not sent on the %s', async (_name, commandId, input) => {
+    const record: QuoteTrace = { trace: [], lockQueries: [] }
+    const ctx = createQuoteContext(record, { status: 'confirmed', statusEntryId: SENT_STATUS_ENTRY_ID })
+    await registeredCommand<unknown, object>(commandId).execute(input, ctx)
+    expect(record.quote).toMatchObject({ status: 'confirmed', statusEntryId: SENT_STATUS_ENTRY_ID })
+  })
+
+  it('keeps the acceptance link when the line change is refused', async () => {
+    const record: QuoteTrace = { trace: [], lockQueries: [] }
+    const ctx = createQuoteContext(record, { status: 'sent', acceptanceToken: 'customer-link' })
+    await expect(registeredCommand<unknown, object>('sales.quotes.lines.delete').execute(
+      { body: { id: OTHER_ORDER_ID, quoteId: QUOTE_ID } }, ctx,
+    )).rejects.toMatchObject({ status: 404 })
+    expect(record.quote).toMatchObject({ status: 'sent', acceptanceToken: 'customer-link' })
   })
 })

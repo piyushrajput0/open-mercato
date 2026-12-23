@@ -6961,6 +6961,21 @@ function writeLockedOrderGraph<TResult extends object>(
   return writeLockedDocumentGraph(lockedOrderGraphKind, input, ctx, orderId, missingOrderMessage, write);
 }
 
+function resolveDraftStatusEntryId(em: EntityManager, quote: SalesQuote): Promise<string | null> {
+  return resolveStatusEntryIdByValue(em, {
+    tenantId: quote.tenantId,
+    organizationId: quote.organizationId,
+    value: "draft",
+  });
+}
+
+function withdrawSentQuote(quote: SalesQuote, draftStatusEntryId: string | null): void {
+  quote.acceptanceToken = null;
+  quote.sentAt = null;
+  quote.status = "draft";
+  quote.statusEntryId = draftStatusEntryId;
+}
+
 function writeLockedQuoteGraph<TResult extends object>(
   input: object,
   ctx: CommandRuntimeContext,
@@ -6968,7 +6983,13 @@ function writeLockedQuoteGraph<TResult extends object>(
   missingQuoteMessage: string,
   write: (em: EntityManager, quote: SalesQuote) => Promise<LockedGraphWrite<TResult>>,
 ): Promise<TResult> {
-  return writeLockedDocumentGraph(lockedQuoteGraphKind, input, ctx, quoteId, missingQuoteMessage, write);
+  return writeLockedDocumentGraph(lockedQuoteGraphKind, input, ctx, quoteId, missingQuoteMessage, async (em, quote) => {
+    const wasSent = quote.status === "sent";
+    const draftStatusEntryId = wasSent ? await resolveDraftStatusEntryId(em, quote) : null;
+    const written = await write(em, quote);
+    if (wasSent) withdrawSentQuote(quote, draftStatusEntryId);
+    return written;
+  });
 }
 
 function resolveLockedOrderGraphBefore(
@@ -7077,7 +7098,7 @@ const updateQuoteCommand = {
             await ensureDocumentNumberEditPermission(ctx, quote);
           }
           await ctx.beforeTransactionalWrite?.(em, rawInput);
-          const shouldInvalidateSentToken = (quote.status ?? null) === "sent";
+          const wasSent = quote.status === "sent";
           await applyDocumentUpdate({
             kind: "quote",
             entity: quote,
@@ -7091,16 +7112,7 @@ const updateQuoteCommand = {
           // After applyDocumentUpdate, not before it: the reset must not happen
           // for an update that turns out to be invalid, or a rejected payload
           // still strips a sent quote of its acceptance link.
-          if (shouldInvalidateSentToken) {
-            quote.acceptanceToken = null;
-            quote.sentAt = null;
-            quote.status = "draft";
-            quote.statusEntryId = await resolveStatusEntryIdByValue(em, {
-              tenantId: quote.tenantId,
-              organizationId: quote.organizationId,
-              value: "draft",
-            });
-          }
+          if (wasSent) withdrawSentQuote(quote, await resolveDraftStatusEntryId(em, quote));
         },
         async () => {
           const writtenRecurrence = await writeQuoteRecurrence(em, quote, parsed.recurrence);
