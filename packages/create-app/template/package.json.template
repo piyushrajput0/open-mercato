@@ -188,6 +188,7 @@
     "ioredis": "^6.0.0"
   },
   "resolutions": {
+    "cron-parser@npm:5.7.0": "5.10.1",
     "css-what": "8.1.0",
     "lodash": "4.18.1",
     "lodash-es": "4.18.1",
