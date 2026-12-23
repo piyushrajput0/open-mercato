@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
+import { isGuidShape } from '@open-mercato/shared/lib/crud/ids'
 import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import type { PaymentGatewayService } from '@open-mercato/core/modules/payment_gateways/lib/gateway-service'
 import { CheckoutLink, CheckoutTransaction } from '../../../../../data/entities'
+import { checkoutLinkSlugSchema } from '../../../../../data/validators'
 import { checkoutStatusRateLimitConfig, enforceCheckoutRateLimit } from '../../../../../lib/rateLimiter'
 import { handleCheckoutRouteError, requireCheckoutPasswordSession } from '../../../../helpers'
 import { checkoutTag } from '../../../../openapi'
@@ -17,10 +19,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     const resolvedParams = await params
     const container = await createRequestContainer()
     let linkLookup: Promise<CheckoutLink | null> | undefined
-    const loadLink = () => linkLookup ??= findOneWithDecryption(container.resolve('em'), CheckoutLink, {
-      slug: resolvedParams.slug,
-      deletedAt: null,
-    })
+    const loadLink = () => linkLookup ??= checkoutLinkSlugSchema.safeParse(resolvedParams.slug).success
+      ? findOneWithDecryption(container.resolve('em'), CheckoutLink, {
+          slug: resolvedParams.slug,
+          deletedAt: null,
+        })
+      : Promise.resolve(null)
     // Fail-open: this endpoint is read-only.
     const rateLimitResponse = await enforceCheckoutRateLimit({
       req,
@@ -43,6 +47,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
         linkId: link.id,
         sessionVersion: link.passwordHash,
       })
+    }
+    if (!isGuidShape(resolvedParams.transactionId)) {
+      return NextResponse.json({ error: 'Transaction not found' }, { status: 404 })
     }
     let transaction = await findOneWithDecryption(em, CheckoutTransaction, {
       id: resolvedParams.transactionId,

@@ -20,6 +20,10 @@ import { getCommandInterceptorHttpRejection, isCommandInterceptorError } from '@
 import { isCommandWriteRecoveryError } from '@open-mercato/shared/lib/commands/operation-recovery'
 import { isCrudHttpError } from '@open-mercato/shared/lib/crud/errors'
 import { crudHttpErrorResponse } from '@open-mercato/shared/lib/crud/http-error-response'
+import { createLogger } from '@open-mercato/shared/lib/logger'
+import { reportTelemetryError } from '@open-mercato/shared/lib/telemetry/runtime'
+
+const logger = createLogger('forms').child({ component: 'runtime-api' })
 
 export async function mapSubmissionError(error: unknown): Promise<NextResponse> {
   if (isCrudHttpError(error)) return crudHttpErrorResponse(error)
@@ -35,8 +39,13 @@ export async function mapSubmissionError(error: unknown): Promise<NextResponse> 
       { status: error.httpStatus },
     )
   }
-  const message = error instanceof Error ? error.message : 'Unknown error'
-  return NextResponse.json({ error: 'INTERNAL_ERROR', message }, { status: 500 })
+  logger.error('Unexpected forms runtime error', { err: error })
+  reportTelemetryError(error, { module: 'forms', code: 'forms.runtime_request_failed' })
+  const { translate } = await resolveTranslations()
+  return NextResponse.json(
+    { error: 'INTERNAL_ERROR', message: translate('forms.errors.internal', 'Something went wrong. Please try again.') },
+    { status: 500 },
+  )
 }
 
 export function isPortalSubjectForbiddenError(error: unknown): boolean {

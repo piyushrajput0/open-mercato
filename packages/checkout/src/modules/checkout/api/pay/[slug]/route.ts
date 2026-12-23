@@ -4,6 +4,7 @@ import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { CheckoutLink } from '../../../data/entities'
+import { checkoutLinkSlugSchema } from '../../../data/validators'
 import { CHECKOUT_ENTITY_IDS } from '../../../lib/constants'
 import { resolveCheckoutPublicCustomFields } from '../../../lib/customFields'
 import { resolveTenantLegalEntityName } from '../../../lib/optionalLegalServices'
@@ -35,11 +36,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       organizationId: previewContext.auth.orgId,
     } : undefined
     let linkLookup: Promise<CheckoutLink | null> | undefined
-    const loadLink = () => linkLookup ??= findOneWithDecryption(container.resolve('em'), CheckoutLink, {
-      slug: resolvedParams.slug,
-      deletedAt: null,
-      ...previewScope,
-    }, undefined, previewScope)
+    const loadLink = () => linkLookup ??= checkoutLinkSlugSchema.safeParse(resolvedParams.slug).success
+      ? findOneWithDecryption(container.resolve('em'), CheckoutLink, {
+          slug: resolvedParams.slug,
+          deletedAt: null,
+          ...previewScope,
+        }, undefined, previewScope)
+      : Promise.resolve(null)
     if (!previewRequested) {
       // Fail-open: this endpoint is read-only.
       const rateLimitResponse = await enforceCheckoutRateLimit({

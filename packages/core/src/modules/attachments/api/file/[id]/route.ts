@@ -24,6 +24,7 @@ import {
 } from "@open-mercato/core/modules/attachments/lib/security";
 import { StorageDriverFactory } from '../../../lib/drivers';
 import { resolveAttachmentRequestScope } from '@open-mercato/core/modules/attachments/lib/requestScope';
+import { isGuidShape } from '@open-mercato/shared/lib/crud/ids';
 import { createLogger } from '@open-mercato/shared/lib/logger';
 import { getTelemetryRuntime } from '@open-mercato/shared/lib/telemetry/runtime';
 
@@ -70,6 +71,12 @@ async function readAttachmentFile(
     return NextResponse.json(
       { error: "Attachment id is required" },
       { status: 400 },
+    );
+  }
+  if (!isGuidShape(id)) {
+    return NextResponse.json(
+      { error: "Attachment not found" },
+      { status: 404 },
     );
   }
   const auth = await getAuthFromRequest(req);

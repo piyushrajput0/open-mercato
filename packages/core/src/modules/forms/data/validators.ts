@@ -486,3 +486,5 @@ export const publicStartInputSchema = z
   })
 
 export type PublicStartInput = z.infer<typeof publicStartInputSchema>
+
+export const publicSlugSchema = z.string().max(200).regex(/^[A-Za-z0-9_-]+$/)

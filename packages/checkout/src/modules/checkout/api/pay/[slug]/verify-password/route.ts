@@ -3,7 +3,7 @@ import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { CheckoutLink } from '../../../../data/entities'
 import { CHECKOUT_PASSWORD_COOKIE } from '../../../../lib/constants'
-import { publicPasswordVerifySchema } from '../../../../data/validators'
+import { checkoutLinkSlugSchema, publicPasswordVerifySchema } from '../../../../data/validators'
 import { handleCheckoutRouteError } from '../../../helpers'
 import {
   isCheckoutLinkPublic,
@@ -24,10 +24,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     const resolvedParams = await params
     const container = await createRequestContainer()
     let linkLookup: Promise<CheckoutLink | null> | undefined
-    const loadLink = () => linkLookup ??= findOneWithDecryption(container.resolve('em'), CheckoutLink, {
-      slug: resolvedParams.slug,
-      deletedAt: null,
-    })
+    const loadLink = () => linkLookup ??= checkoutLinkSlugSchema.safeParse(resolvedParams.slug).success
+      ? findOneWithDecryption(container.resolve('em'), CheckoutLink, {
+          slug: resolvedParams.slug,
+          deletedAt: null,
+        })
+      : Promise.resolve(null)
     // Fail-closed: an unenforced limit allows password brute force.
     const rateLimitResponse = await enforceCheckoutRateLimit({
       req,

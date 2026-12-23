@@ -28,7 +28,7 @@ jest.mock('@open-mercato/core/modules/attachments/data/entities', () => ({
 }))
 
 const scopedLogo = {
-  id: 'att-logo',
+  id: '00000000-0000-4000-8000-000000000002',
   mimeType: 'image/png',
   partitionCode: 'privateAttachments',
   storagePath: 'stored/logo.png',
@@ -41,8 +41,8 @@ let partitionIsPublic = false
 
 const mockEm = {
   findOne: jest.fn(async (_entity: unknown, where: { id?: string; code?: string }) => {
-    if (where.id === 'att-logo') return scopedLogo
-    if (where.id === 'global-logo') {
+    if (where.id === '00000000-0000-4000-8000-000000000002') return scopedLogo
+    if (where.id === '00000000-0000-4000-8000-000000000003') {
       return { ...scopedLogo, id: where.id, tenantId: null, organizationId: null }
     }
     if (where.code) return { code: where.code, isPublic: partitionIsPublic }
@@ -82,8 +82,8 @@ describe('attachments image route for an anonymous visitor', () => {
     partitionIsPublic = isPublic
 
     const response = await GET(
-      new Request('http://localhost/api/attachments/image/att-logo?width=640') as Parameters<ImageRoute['GET']>[0],
-      { params: Promise.resolve({ id: 'att-logo' }) },
+      new Request('http://localhost/api/attachments/image/00000000-0000-4000-8000-000000000002?width=640') as Parameters<ImageRoute['GET']>[0],
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000002' }) },
     )
 
     expect(response.status).toBe(401)
@@ -99,8 +99,8 @@ describe('attachments image route for an anonymous visitor', () => {
       })
 
     const response = await GET(
-      new Request('http://localhost/api/attachments/image/global-logo') as Parameters<ImageRoute['GET']>[0],
-      { params: Promise.resolve({ id: 'global-logo' }) },
+      new Request('http://localhost/api/attachments/image/00000000-0000-4000-8000-000000000003') as Parameters<ImageRoute['GET']>[0],
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000003' }) },
     )
 
     expect(response.status).toBe(422)

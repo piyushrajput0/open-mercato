@@ -20,6 +20,7 @@ import type { EntityManager } from '@mikro-orm/postgresql'
 import { attachmentsTag, imageQuerySchema, attachmentErrorSchema } from '../../../openapi'
 import { StorageDriverFactory } from '../../../../lib/drivers'
 import { resolveAttachmentRequestScope } from '@open-mercato/core/modules/attachments/lib/requestScope'
+import { isGuidShape } from '@open-mercato/shared/lib/crud/ids'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 
@@ -64,6 +65,9 @@ async function readAttachmentImage(
   const { id } = await context.params
   if (!id) {
     return NextResponse.json({ error: 'Attachment id is required' }, { status: 400 })
+  }
+  if (!isGuidShape(id)) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
   const parsedQuery = querySchema.safeParse(
     Object.fromEntries(new URL(req.url).searchParams.entries())

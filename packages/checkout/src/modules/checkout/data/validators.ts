@@ -296,6 +296,8 @@ export const transactionUpdateStatusSchema = z.object({
   organizationId: z.string().uuid('checkout.validation.common.invalidUuid'),
 })
 
+export const checkoutLinkSlugSchema = z.string().regex(/^[A-Za-z0-9_-]+$/)
+
 export const publicPasswordVerifySchema = z.object({
   password: z.string().min(1, { message: 'checkout.validation.common.required' }),
 })
