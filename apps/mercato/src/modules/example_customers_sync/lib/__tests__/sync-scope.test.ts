@@ -1,6 +1,7 @@
 const execute = jest.fn(async () => ({ interactionId: 'interaction-1' }))
 const findMappingByTodoId = jest.fn()
 const findMappingByInteractionId = jest.fn()
+const userHasAllFeatures = jest.fn(async (..._args: unknown[]) => true)
 const deleteExampleCustomerInteractionMapping = jest.fn(async (..._args: unknown[]) => true)
 
 jest.mock('../toggles', () => ({
@@ -53,12 +54,16 @@ function makeUnregisteredError(name: string) {
 }
 
 function makeContainer(reader?: ReturnType<typeof makeReader>) {
-  const entityManager: { fork: jest.Mock } = { fork: jest.fn(() => entityManager) }
+  const entityManager: { fork: jest.Mock; flush: jest.Mock } = {
+    fork: jest.fn(() => entityManager),
+    flush: jest.fn(async () => undefined),
+  }
   return {
     entityManager,
     resolve: (name: string) => {
       if (name === 'em') return entityManager
       if (name === 'commandBus') return { execute }
+      if (name === 'rbacService') return { userHasAllFeatures }
       if (name === 'eventBus') return { emitEvent: jest.fn(async () => undefined) }
       if (name === 'customerInteractionReader') {
         if (reader) return reader
@@ -72,6 +77,7 @@ function makeContainer(reader?: ReturnType<typeof makeReader>) {
 describe('example customers sync worker scope', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    userHasAllFeatures.mockReset().mockResolvedValue(true)
   })
 
   it('rejects a mapping whose scope does not match the queued delete job', async () => {
@@ -104,13 +110,55 @@ describe('example customers sync worker scope', () => {
     await syncExampleTodoToCanonicalInteraction(makeContainer(makeReader()), {
       eventId: 'example.todo.deleted',
       todoId: 'todo-1',
+      actorUserId: 'user-1',
       ...scope,
     })
 
     expect(execute).toHaveBeenCalledWith('customers.interactions.delete', expect.objectContaining({
       input: { body: { id: 'interaction-1' } },
     }))
+    expect(userHasAllFeatures).toHaveBeenCalledWith('user-1', ['customers.interactions.manage'], scope)
     expect(deleteExampleCustomerInteractionMapping).toHaveBeenCalledWith(expect.anything(), mapping)
+  })
+
+  it.each([
+    ['example.todo.deleted', 'user-1'],
+    ['example.todo.updated', 'user-1'],
+    ['example.todo.deleted', null],
+  ])('leaves the customer task alone when %s comes from an actor who may not manage it (%s)', async (eventId, actorUserId) => {
+    const mapping = { interactionId: 'interaction-1', todoId: 'todo-1', ...scope, syncStatus: 'synced', lastError: null }
+    findMappingByTodoId.mockResolvedValue(mapping)
+    userHasAllFeatures.mockResolvedValueOnce(false)
+
+    await syncExampleTodoToCanonicalInteraction(makeContainer(makeReader()), {
+      eventId,
+      todoId: 'todo-1',
+      actorUserId,
+      ...scope,
+    })
+
+    expect(execute).not.toHaveBeenCalled()
+    expect(deleteExampleCustomerInteractionMapping).not.toHaveBeenCalled()
+    expect(mapping).toMatchObject({
+      syncStatus: 'error',
+      lastError: 'The user who changed the todo may not manage customer interactions',
+    })
+  })
+
+  it('does not create a customer task from a legacy link for an actor who may not manage it', async () => {
+    const reader = makeReader()
+    findMappingByTodoId.mockResolvedValue(null)
+    userHasAllFeatures.mockResolvedValueOnce(false)
+
+    await syncExampleTodoToCanonicalInteraction(makeContainer(reader), {
+      eventId: 'example.todo.updated',
+      todoId: 'todo-1',
+      actorUserId: 'user-1',
+      ...scope,
+    })
+
+    expect(reader.findTodoLink).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
   })
 })
 

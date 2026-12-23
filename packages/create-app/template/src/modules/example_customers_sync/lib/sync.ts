@@ -46,6 +46,7 @@ export type ExampleCustomersSyncOutboundJobPayload = ExampleCustomersSyncScope &
 export type ExampleCustomersSyncInboundJobPayload = ExampleCustomersSyncScope & {
   eventId: string
   todoId: string
+  actorUserId?: string | null
 }
 
 export type ExampleCustomersSyncReconcileJobPayload = ExampleCustomersSyncScope & {
@@ -83,7 +84,12 @@ type CursorPayload = {
   id: string
 }
 
+type InteractionPermissionChecker = {
+  userHasAllFeatures: (userId: string, required: string[], scope: ExampleCustomersSyncScope) => Promise<boolean>
+}
+
 const DEFAULT_TASK_TITLE = 'Untitled task'
+const INBOUND_ACTOR_NOT_ALLOWED_ERROR = 'The user who changed the todo may not manage customer interactions'
 const LEGACY_INBOUND_BOOTSTRAP_ATTEMPTS = 10
 const LEGACY_INBOUND_BOOTSTRAP_DELAY_MS = 100
 
@@ -533,6 +539,16 @@ export async function syncCustomerInteractionToExampleTodo(
   }
 }
 
+async function inboundActorMayManageInteractions(
+  container: ContainerLike,
+  scope: ExampleCustomersSyncScope,
+  actorUserId: string | null | undefined,
+): Promise<boolean> {
+  if (!actorUserId) return false
+  const rbacService = container.resolve<InteractionPermissionChecker>('rbacService')
+  return rbacService.userHasAllFeatures(actorUserId, ['customers.interactions.manage'], scope)
+}
+
 export async function syncExampleTodoToCanonicalInteraction(
   container: ContainerLike,
   payload: ExampleCustomersSyncInboundJobPayload,
@@ -550,7 +566,8 @@ export async function syncExampleTodoToCanonicalInteraction(
   const em = (container.resolve('em') as EntityManager).fork()
   let mapping = await findMappingByTodoId(em, scope, payload.todoId)
   let todo: ExampleTodoSnapshot | null = null
-  if (!mapping && payload.eventId !== 'example.todo.deleted') {
+  const actorAllowed = await inboundActorMayManageInteractions(container, scope, payload.actorUserId)
+  if (!mapping && actorAllowed && payload.eventId !== 'example.todo.deleted') {
     mapping = await ensureMappingForLegacyExampleTodo(reader, container, scope, payload.todoId)
   }
   if (!mapping) return
@@ -559,6 +576,25 @@ export async function syncExampleTodoToCanonicalInteraction(
     || mapping.organizationId !== scope.organizationId
     || mapping.todoId !== payload.todoId
   ) return
+
+  if (!actorAllowed) {
+    await markMappingError(em, {
+      scope,
+      interactionId: mapping.interactionId,
+      todoId: mapping.todoId,
+      error: INBOUND_ACTOR_NOT_ALLOWED_ERROR,
+      mapping,
+    })
+    await emitSyncFailedEvent({
+      scope,
+      interactionId: mapping.interactionId,
+      todoId: mapping.todoId,
+      error: INBOUND_ACTOR_NOT_ALLOWED_ERROR,
+      direction: 'inbound',
+      eventId: payload.eventId,
+    })
+    return
+  }
 
   try {
     const commandBus = container.resolve('commandBus') as CommandBus
@@ -893,11 +929,13 @@ export function shouldEnqueueInboundSync(payload: {
   id?: string | null
   tenantId?: string | null
   organizationId?: string | null
+  actorUserId?: string | null
   syncOrigin?: string | null
 }): payload is {
   id: string
   tenantId: string
   organizationId: string
+  actorUserId?: string | null
   syncOrigin?: string | null
 } {
   return (

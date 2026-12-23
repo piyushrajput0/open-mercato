@@ -45,6 +45,7 @@ describe('example customers sync inbound subscriber scope', () => {
         id: 'todo-1',
         tenantId: 'trusted-tenant',
         organizationId: 'trusted-organization',
+        actorUserId: 'user-1',
       },
       {
         resolve: jest.fn(),
@@ -62,6 +63,7 @@ describe('example customers sync inbound subscriber scope', () => {
       todoId: 'todo-1',
       tenantId: 'trusted-tenant',
       organizationId: 'trusted-organization',
+      actorUserId: 'user-1',
     })
   })
 

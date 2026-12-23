@@ -12,6 +12,7 @@ type InboundPayload = {
   id?: string | null
   tenantId?: string | null
   organizationId?: string | null
+  actorUserId?: string | null
   syncOrigin?: string | null
 }
 
@@ -28,6 +29,7 @@ export function createInboundSubscriber(eventName: string) {
       todoId: payload.id,
       tenantId: ctx.tenantId,
       organizationId: ctx.organizationId,
+      actorUserId: payload.actorUserId ?? null,
     })
   }
 }

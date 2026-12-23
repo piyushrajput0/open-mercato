@@ -10,7 +10,7 @@ jest.mock('@open-mercato/shared/lib/i18n/server', () => ({
   }),
 }))
 
-import '../todos'
+import { todoCrudEvents } from '../todos'
 import { commandRegistry } from '@open-mercato/shared/lib/commands/registry'
 import type { CommandHandler, CommandRuntimeContext } from '@open-mercato/shared/lib/commands'
 import type { DataEngine } from '@open-mercato/shared/lib/data/engine'
@@ -155,6 +155,23 @@ describe('example todos update', () => {
       title: 'Updated title',
       isDone: true,
     }))
+  })
+
+  it('names the acting user in the todo event', async () => {
+    const { ctx, markOrmEntityChange } = createCtx()
+
+    await getCommand('example.todos.update').execute(
+      { id: '11111111-1111-4111-8111-111111111111', title: 'Updated title' },
+      ctx,
+    )
+
+    const change = markOrmEntityChange.mock.calls[0][0]
+    expect(todoCrudEvents.buildPayload?.({
+      action: change.action,
+      entity: change.entity as Todo,
+      identifiers: change.identifiers,
+      actorUserId: change.actorUserId,
+    })).toMatchObject({ actorUserId: '44444444-4444-4444-8444-444444444444' })
   })
 
   it('skips the native update when only custom fields change', async () => {
