@@ -8,7 +8,7 @@ jest.mock('@open-mercato/core/modules/directory/utils/organizationScope', () => 
 }))
 jest.mock('@open-mercato/shared/lib/di/container', () => ({ createRequestContainer: jest.fn() }))
 jest.mock('@open-mercato/shared/lib/i18n/server', () => ({
-  resolveTranslations: async () => ({ t: (key: string) => key }),
+  resolveTranslations: async () => ({ t: (key: string) => key, translate: (key: string) => key }),
 }))
 jest.mock('@open-mercato/core/modules/integrations/events', () => ({ emitIntegrationsEvent: jest.fn() }))
 
@@ -58,11 +58,20 @@ describe('saving Stripe credentials', () => {
     { ...credentials, webhookSecret: '   ' },
     { publishableKey: credentials.publishableKey, secretKey: credentials.secretKey },
     { ...credentials, secretKey: '' },
-    { ...credentials, publishableKey: '' },
+    { secretKey: credentials.secretKey, webhookSecret: credentials.webhookSecret },
   ])('refuses a missing required field: %j', async (values) => {
     const response = await putCredentials(values)
     expect(response.status).toBe(422)
     await expect(response.json()).resolves.toEqual({ error: 'gateway_stripe.errors.requiredCredentials' })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('names the field when the publishable key is empty', async () => {
+    const response = await putCredentials({ ...credentials, publishableKey: '' })
+    expect(response.status).toBe(422)
+    await expect(response.json()).resolves.toMatchObject({
+      details: { fieldErrors: { publishableKey: 'integrations.detail.credentials.validation.required' } },
+    })
     expect(save).not.toHaveBeenCalled()
   })
 
