@@ -2,6 +2,8 @@ export type ScheduleScopeActor = {
   tenantId?: string | null
   orgId?: string | null
   isSuperAdmin?: boolean
+  /** Organizations an actor without an `orgId` may reach. `null` or absent means every organization of the tenant. */
+  organizationIds?: readonly string[] | null
 }
 
 export type ScheduleScopeType = 'system' | 'organization' | 'tenant'
@@ -59,14 +61,12 @@ export type ScheduleAccessDecision = 'allowed' | 'not_found' | 'forbidden'
  *
  * - Narrower: an actor whose scope spans several organizations sees those rows in the list
  *   but is answered `not_found` here.
- * - Wider: an actor carrying no `orgId` at all reaches any org-bound row inside its tenant,
- *   because the organization comparison below short-circuits — while the list hides those
- *   rows entirely, emitting its organization branch only when at least one id is known.
+ * - Wider: an actor carrying no `orgId` reaches the org-bound rows of `organizationIds`, or of
+ *   the whole tenant when its roles cover every organization, while the list hides those rows
+ *   when no id is known. `resolveScheduleActor` fills `organizationIds` from the actor's roles.
  *
- * Both directions are inherited from the lookup this helper replaces, which compared the same
- * single id and omitted the clause entirely when it was absent. They are preserved rather
- * than corrected here, because widening or narrowing silently would change access the
- * previous lookup granted; reconciling the two paths is tracked separately.
+ * The narrower direction is inherited from the lookup this helper replaces, which compared the
+ * same single id. Reconciling it with the list is tracked separately.
  */
 export function resolveScheduleAccess(
   schedule: ScheduleScopeSubject,
@@ -96,8 +96,9 @@ export function resolveScheduleAccess(
   // left loose deliberately rather than diverging from the pre-existing lookup.
   const scheduleOrganizationId = schedule.organizationId ?? null
   const actorOrganizationId = actor?.orgId ?? null
-  if (scheduleOrganizationId !== null && actorOrganizationId !== null && scheduleOrganizationId !== actorOrganizationId) {
-    return 'not_found'
+  if (scheduleOrganizationId !== null) {
+    const allowedOrganizationIds = actorOrganizationId !== null ? [actorOrganizationId] : actor?.organizationIds ?? null
+    if (allowedOrganizationIds !== null && !allowedOrganizationIds.includes(scheduleOrganizationId)) return 'not_found'
   }
 
   return 'allowed'

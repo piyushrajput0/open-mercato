@@ -9,6 +9,7 @@ import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
 import { ScheduledJob } from '../../../../data/entities.js'
 import { listScheduleExecutionHistory } from '../../../../lib/executionHistory.js'
 import { resolveScheduleAccess } from '../../../../lib/scheduleAccess.js'
+import { resolveScheduleActor } from '../../../../lib/scheduleActor.js'
 import { listScheduleExecutions } from '../../../../lib/triggerProviderOps.js'
 import { resolveSchedulerTriggerSelection } from '../../../../../../trigger-provider/runtime.js'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
@@ -50,7 +51,8 @@ export async function GET(
       return NextResponse.json({ error: translate('scheduler.error.not_found', 'Schedule not found') }, { status: 404 })
     }
 
-    const access = resolveScheduleAccess(schedule, auth)
+    const actor = await resolveScheduleActor(container, auth, schedule, metadata.requireFeatures)
+    const access = resolveScheduleAccess(schedule, actor)
     if (access === 'not_found') {
       return NextResponse.json({ error: translate('scheduler.error.not_found', 'Schedule not found') }, { status: 404 })
     }

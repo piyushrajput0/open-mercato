@@ -28,6 +28,7 @@ jest.mock('@open-mercato/core/modules/directory/utils/organizationScope', () => 
 }))
 jest.mock('../../lib/reindex-scope', () => ({
   resolveReindexOrganizationScope: jest.fn(async () => ({ ok: true, organizationIds: null })),
+  resolveVectorReindexOrganization: jest.fn(async () => ({ ok: true, organizationId: 'org-1' })),
   canReadReindexProgress: jest.fn(() => true),
 }))
 jest.mock('../../lib/reindex-lock', () => ({

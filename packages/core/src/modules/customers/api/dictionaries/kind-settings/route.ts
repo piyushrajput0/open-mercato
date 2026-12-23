@@ -2,7 +2,14 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { TableNotFoundException } from '@mikro-orm/core'
 import { CustomerDictionaryKindSetting } from '../../../data/entities'
-import { assertCustomerDictionaryReadAccess, resolveDictionaryRouteContext } from '../context'
+import {
+  assertCustomerDictionaryReadAccess,
+  CUSTOMER_DICTIONARY_READ_FEATURES,
+  resolveDictionaryRouteContext,
+  type DictionaryRouteContext,
+} from '../context'
+import { resolveFeatureScopedOrganizationIds } from '@open-mercato/core/modules/directory/utils/organizationScope'
+import type { RbacService } from '@open-mercato/core/modules/auth/services/rbacService'
 import { CrudHttpError, isCrudHttpError } from '@open-mercato/shared/lib/crud/errors'
 import { findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
@@ -44,6 +51,25 @@ function isMissingKindSettingsTable(error: unknown): boolean {
       && candidate.message.includes('does not exist'))
 }
 
+async function resolveSettingsOrganizationIds(context: DictionaryRouteContext): Promise<string[] | null> {
+  if (context.organizationId) return [context.organizationId]
+  const scopedOrganizationIds = context.ctx.organizationScope?.filterIds ?? null
+  const approvedOrganizationIds = new Set<string>()
+  for (const feature of CUSTOMER_DICTIONARY_READ_FEATURES) {
+    const featureOrganizationIds = await resolveFeatureScopedOrganizationIds({
+      em: context.em,
+      rbac: context.container.resolve<RbacService>('rbacService'),
+      subject: context.auth!.sub,
+      tenantId: context.tenantId,
+      organizationIds: scopedOrganizationIds,
+      requiredFeatures: [feature],
+    })
+    if (featureOrganizationIds === null) return scopedOrganizationIds
+    for (const organizationId of featureOrganizationIds) approvedOrganizationIds.add(organizationId)
+  }
+  return [...approvedOrganizationIds]
+}
+
 export async function GET(req: Request) {
   const { translate } = await resolveTranslations()
   try {
@@ -62,13 +88,14 @@ export async function GET(req: Request) {
       translate: context.translate,
     })
     const em = context.em
+    const organizationIds = await resolveSettingsOrganizationIds(context)
 
     const settings = await findWithDecryption(
       em,
       CustomerDictionaryKindSetting,
       {
         tenantId: context.tenantId,
-        ...(context.organizationId ? { organizationId: context.organizationId } : {}),
+        ...(organizationIds ? { organizationId: { $in: organizationIds } } : {}),
       },
       { orderBy: { sortOrder: 'asc', kind: 'asc' } },
       { tenantId: context.tenantId, organizationId: context.organizationId ?? null },

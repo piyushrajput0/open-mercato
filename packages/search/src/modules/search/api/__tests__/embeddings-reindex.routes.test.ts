@@ -385,3 +385,78 @@ describe('vector reindex routes when the progress module is disabled', () => {
     expect(mockContainer.dispose).toHaveBeenCalled()
   })
 })
+
+describe('vector reindex routes for an API key without an organization', () => {
+  const removeQueuedJobsByScope = jest.fn()
+  const reindexAllToVector = jest.fn()
+
+  function prepareKey(roleOrganizationIds: string[] | null) {
+    mockGetAuthFromRequest.mockResolvedValue({ tenantId: 'tenant-1', orgId: null, sub: 'api_key:key-1', isApiKey: true })
+    const services: Record<string, unknown> = {
+      em: {
+        getKysely: () => ({}),
+        find: async () => ['org-a', 'org-b', 'org-c'].map((id) => ({ id, ancestorIds: [] })),
+      },
+      rbacService: {
+        resolveFeatureOrganizationAccess: async () => ({
+          unrestricted: roleOrganizationIds === null,
+          filterOrganizationIds: (candidates: Array<{ id: string }>) =>
+            candidates.map(({ id }) => id).filter((id) => roleOrganizationIds?.includes(id)),
+        }),
+      },
+      searchIndexer: { reindexAllToVector },
+      vectorIndexQueue: { removeQueuedJobsByScope },
+    }
+    mockCreateRequestContainer.mockResolvedValue({
+      resolve: (name: string) => {
+        if (name in services) return services[name]
+        throw new Error(`Unknown service: ${name}`)
+      },
+      hasRegistration: (name: string) => name in services,
+      dispose: jest.fn().mockResolvedValue(undefined),
+    })
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockGetReindexLockStatus.mockResolvedValue(null)
+    mockAcquireReindexLock.mockResolvedValue({ acquired: true })
+    removeQueuedJobsByScope.mockResolvedValue({ removed: 0 })
+    reindexAllToVector.mockResolvedValue({ success: true, entitiesProcessed: 1, recordsIndexed: 1, jobsEnqueued: 1, errors: [] })
+  })
+
+  const post = () => new Request('http://localhost/api/search/embeddings/reindex', { method: 'POST', body: '{}' })
+
+  test.each([
+    ['one organization', ['org-b'], 'org-b'],
+    ['every organization', null, null],
+  ])('works inside the scope of a role that covers %s', async (_name, roleOrganizationIds, organizationId) => {
+    prepareKey(roleOrganizationIds)
+
+    expect((await vectorReindexPost(post())).status).toBe(200)
+    expect(reindexAllToVector).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-1', organizationId }))
+    expect(mockAcquireReindexLock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organizationId }))
+
+    expect((await vectorReindexCancelPost(post())).status).toBe(200)
+    expect(removeQueuedJobsByScope).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      ...(organizationId ? { organizationId } : {}),
+      jobTypes: ['batch-index'],
+    })
+    expect(mockClearReindexLock).toHaveBeenCalledWith(expect.anything(), 'tenant-1', 'vector', organizationId)
+  })
+
+  test.each([
+    ['several organizations', ['org-a', 'org-b']],
+    ['no organization', []],
+  ])('refuses a role that covers %s', async (_name, roleOrganizationIds) => {
+    prepareKey(roleOrganizationIds)
+
+    expect((await vectorReindexPost(post())).status).toBe(403)
+    expect((await vectorReindexCancelPost(post())).status).toBe(403)
+    expect(mockAcquireReindexLock).not.toHaveBeenCalled()
+    expect(reindexAllToVector).not.toHaveBeenCalled()
+    expect(removeQueuedJobsByScope).not.toHaveBeenCalled()
+    expect(mockClearReindexLock).not.toHaveBeenCalled()
+  })
+})

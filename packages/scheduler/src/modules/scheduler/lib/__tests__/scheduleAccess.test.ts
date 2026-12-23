@@ -140,14 +140,15 @@ describe('resolveScheduleAccess — organization isolation', () => {
     ).toBe('allowed')
   })
 
-  // Inherited from the lookup this helper replaces, which omitted the organization clause
-  // entirely when the actor carried no orgId. The list endpoint hides the row in this case
-  // (its organization branch needs at least one id), so the two paths disagree. Pinned here
-  // to document the divergence, not to endorse it — narrowing it is a separate change.
-  it('allows an actor with no selected organization to reach an org-bound schedule in its tenant', () => {
-    expect(
-      resolveScheduleAccess(orgSchedule, { tenantId: 't1', orgId: null, isSuperAdmin: false }),
-    ).toBe('allowed')
+  it.each([
+    ['whose roles cover every organization', null, 'allowed'],
+    ['whose roles cover the schedule organization', ['o1'], 'allowed'],
+    ['whose roles cover another organization', ['o2'], 'not_found'],
+    ['whose roles cover no organization', [], 'not_found'],
+  ])('answers an actor without an organization %s', (_name, organizationIds, expected) => {
+    const actor = { tenantId: 't1', orgId: null, isSuperAdmin: false, organizationIds }
+    expect(resolveScheduleAccess(orgSchedule, actor)).toBe(expected)
+    expect(resolveScheduleAccess(tenantSchedule, actor)).toBe('allowed')
   })
 
   it('keeps a tenant-scoped schedule visible to an org-bound actor in that tenant', () => {

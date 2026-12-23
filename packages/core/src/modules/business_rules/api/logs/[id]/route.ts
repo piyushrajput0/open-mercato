@@ -7,6 +7,7 @@ import { RuleExecutionLog } from '../../../data/entities'
 import type { EntityManager } from '@mikro-orm/postgresql'
 import { executionResultSchema } from '../../../data/validators'
 import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
+import { resolveCallerOrganizationIds } from '@open-mercato/core/modules/directory/utils/organizationScope'
 import { resolveDetailTenantScope } from '@open-mercato/shared/lib/crud/detailTenantScope'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { extractLogEventType } from '../../../lib/execution-log'
@@ -66,10 +67,12 @@ export async function GET(_req: Request, ctx: { params?: { id?: string } }) {
     id: parse.data.id,
   }
 
-  // Organization filter is optional for logs (can be null)
-  if (auth.orgId) {
-    baseFilters.organizationId = auth.orgId
-  }
+  const organizationIds = await resolveCallerOrganizationIds({
+    container,
+    auth,
+    requiredFeatures: routeMetadata.GET.requireFeatures,
+  })
+  if (organizationIds) baseFilters.organizationId = { $in: organizationIds }
 
   const tenantScope = resolveDetailTenantScope(baseFilters, auth)
   if (!tenantScope.allowed) {

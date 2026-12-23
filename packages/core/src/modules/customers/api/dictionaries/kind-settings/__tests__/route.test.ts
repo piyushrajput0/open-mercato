@@ -14,12 +14,13 @@ const em = {
 const mutationGuard = { validateMutation: jest.fn(), afterMutationSuccess: jest.fn() }
 const commandBusExecuteMock = jest.fn()
 const userHasAllFeaturesMock = jest.fn(async () => true)
+const resolveAccessMock = jest.fn()
 
 const commandBus = { execute: commandBusExecuteMock }
 const containerResolve = (token: string) => {
   if (token === 'crudMutationGuardService') return mutationGuard
   if (token === 'commandBus') return commandBus
-  if (token === 'rbacService') return { userHasAllFeatures: userHasAllFeaturesMock }
+  if (token === 'rbacService') return { userHasAllFeatures: userHasAllFeaturesMock, resolveFeatureOrganizationAccess: resolveAccessMock }
   return {}
 }
 
@@ -52,6 +53,7 @@ jest.mock('@open-mercato/shared/lib/i18n/server', () => ({
   }),
 }))
 
+import { CustomerDictionaryKindSetting } from '../../../../data/entities'
 import { GET, PATCH, metadata } from '../route'
 import { CUSTOMER_DICTIONARY_READ_FEATURES, resolveDictionaryRouteContext } from '../../context'
 
@@ -79,6 +81,46 @@ describe('customer dictionary kind settings route', () => {
       },
       logEntry: null,
     })
+  })
+
+  it.each([
+    ['limited to one organization', { 'customers.people.view': [organizationId] }, [organizationId]],
+    ['with a different feature in each organization', { 'customers.people.view': [organizationId], 'customers.deals.view': ['org-b'] }, [organizationId, 'org-b']],
+    ['without a dictionary permission in any organization', {}, []],
+    ['that covers every organization', { 'customers.deals.view': null }, [organizationId, 'org-b']],
+  ])('returns only the settings a caller without an organization may read, for a role %s', async (_name, grants, expected) => {
+    const organizationIds = [organizationId, 'org-b']
+    const auth = { tenantId, sub: 'api_key:key-1', orgId: null }
+    jest.mocked(resolveDictionaryRouteContext).mockResolvedValueOnce({
+      auth,
+      container: { resolve: containerResolve },
+      ctx: { container: { resolve: containerResolve }, auth, organizationScope: { selectedId: null, filterIds: null, allowedIds: null, tenantId } },
+      translate: (_key: string, fallback?: string) => fallback ?? 'error',
+      em,
+      organizationId: null,
+      tenantId,
+      readableOrganizationIds: organizationIds,
+    } as never)
+    resolveAccessMock.mockImplementation(async (_subject: string, [feature]: string[]) => {
+      const granted = (grants as Record<string, string[] | null>)[feature]
+      return {
+        unrestricted: granted === null,
+        filterOrganizationIds: (candidates: Array<{ id: string }>) =>
+          candidates.map(({ id }) => id).filter((id) => granted?.includes(id)),
+      }
+    })
+    em.find.mockImplementation(async (entity: unknown, where: { organizationId?: { $in: string[] } }) => {
+      if (entity !== CustomerDictionaryKindSetting) return organizationIds.map((id) => ({ id, ancestorIds: [] }))
+      return organizationIds
+        .filter((id) => !where.organizationId || where.organizationId.$in.includes(id))
+        .map((id) => ({ id, kind: 'status', selectionMode: 'single', visibleInTags: true, sortOrder: 0 }))
+    })
+
+    const response = await GET(new Request('http://localhost/api/customers/dictionaries/kind-settings'))
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.items.map((item: { id: string }) => item.id)).toEqual(expected)
   })
 
   it('returns an empty list when the kind settings table is not installed yet', async () => {

@@ -3,7 +3,7 @@ import { isExternalQueueSelected } from '@open-mercato/queue/driver-runtime'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
-import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
+import { createRequestContainer, type AppContainer } from '@open-mercato/shared/lib/di/container'
 import type { EntityManager } from '@mikro-orm/core'
 import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
 import { getModules } from '@open-mercato/shared/lib/modules/registry'
@@ -12,6 +12,7 @@ import { createLogger } from '@open-mercato/shared/lib/logger'
 import { getTelemetryRuntime } from '@open-mercato/shared/lib/telemetry/runtime'
 import { ScheduledJob } from '../../../data/entities.js'
 import { resolveScheduleAccess } from '../../../lib/scheduleAccess.js'
+import { resolveScheduleActor } from '../../../lib/scheduleActor.js'
 import { inspectSchedulerQueueJob } from '../../../lib/triggerProviderOps.js'
 
 const logger = createLogger('scheduler').child({ component: 'queue-jobs' })
@@ -109,8 +110,9 @@ export async function GET(
         // route. A job without a resolvable schedule fails closed before logs load.
         const jobData = rawJobData as { payload?: { scheduleId?: unknown }; scheduleId?: unknown } | null | undefined
         const scheduleId = jobData?.payload?.scheduleId ?? jobData?.scheduleId ?? null
+        const container = await createRequestContainer()
         const schedule = scheduleIdSchema.safeParse(scheduleId).success
-          ? await loadSchedule(String(scheduleId))
+          ? await loadSchedule(container, String(scheduleId))
           : null
 
         if (!schedule) {
@@ -118,7 +120,8 @@ export async function GET(
           return false
         }
 
-        const access = resolveScheduleAccess(schedule, auth)
+        const actor = await resolveScheduleActor(container, auth, schedule, metadata.requireFeatures)
+        const access = resolveScheduleAccess(schedule, actor)
         if (access === 'not_found') {
           deniedStatus = 404
           return false
@@ -178,8 +181,7 @@ export async function GET(
   }
 }
 
-async function loadSchedule(scheduleId: string) {
-  const container = await createRequestContainer()
+async function loadSchedule(container: AppContainer, scheduleId: string) {
   const em = container.resolve<EntityManager>('em')
   // Load by id alone, then apply isolation to the loaded row. Folding the
   // actor's tenant/org into the lookup would make system-scoped schedules

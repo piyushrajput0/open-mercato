@@ -5,7 +5,18 @@ import { createAuthMock, createMockContainer, createMockEntityManager } from './
 
 const mockGetAuthFromRequest = createAuthMock()
 const mockEm = createMockEntityManager()
-const mockContainer = createMockContainer(mockEm)
+const mockResolveAccess = jest.fn<(subject: string, features: string[], scope: { tenantId: string }) => Promise<{
+  unrestricted: boolean
+  filterOrganizationIds: (candidates: Array<{ id: string }>) => string[]
+}>>()
+const mockContainer = createMockContainer(mockEm, undefined, { resolveFeatureOrganizationAccess: mockResolveAccess })
+
+function limitRoleTo(organizationIds: string[] | null) {
+  mockResolveAccess.mockResolvedValue({
+    unrestricted: organizationIds === null,
+    filterOrganizationIds: (candidates) => candidates.map(({ id }) => id).filter((id) => organizationIds === null || organizationIds.includes(id)),
+  })
+}
 
 jest.mock('@open-mercato/shared/lib/di/container', () => ({
   createRequestContainer: jest.fn(async () => mockContainer),
@@ -57,6 +68,40 @@ describe('Business Rules API - /api/business_rules/logs', () => {
       expect(response.status).toBe(401)
       const body = await response.json()
       expect(body.error).toBe('Unauthorized')
+    })
+
+    test.each([
+      ['one organization', [validOrgId], [validOrgId]],
+      ['no organization', [], []],
+      ['every organization', null, [validOrgId, '623e4567-e89b-12d3-a456-426614174000']],
+    ])('limits an API key without an organization to a role that covers %s', async (_name, roleOrganizationIds, expected) => {
+      const organizationIds = [validOrgId, '623e4567-e89b-12d3-a456-426614174000']
+      mockGetAuthFromRequest.mockResolvedValue({ sub: 'api_key:key-1', tenantId: validTenantId, orgId: null, isApiKey: true })
+      limitRoleTo(roleOrganizationIds)
+      mockEm.find.mockResolvedValue(organizationIds.map((id) => ({ id, ancestorIds: [] })))
+      mockEm.findAndCount.mockImplementation(async (_entity: unknown, where: { organizationId?: { $in: string[] } }) => {
+        const rows = organizationIds
+          .filter((id) => !where.organizationId || where.organizationId.$in.includes(id))
+          .map((organizationId, index) => ({
+            id: String(index + 1),
+            rule: { id: validRuleId, ruleId: 'RULE-001', ruleName: 'Test Rule', ruleType: 'GUARD', entityType: 'WorkOrder' },
+            entityId: validEntityId,
+            entityType: 'WorkOrder',
+            executionResult: 'SUCCESS',
+            executionTimeMs: 1,
+            executedAt: new Date('2026-01-01T10:00:00Z'),
+            tenantId: validTenantId,
+            organizationId,
+          }))
+        return [rows, rows.length]
+      })
+
+      const response = await GET(new Request('http://localhost:3000/api/business_rules/logs'))
+      const body = await response.json()
+
+      expect(response.status).toBe(200)
+      expect(body.items.map((item: { organizationId: string }) => item.organizationId)).toEqual(expected)
+      expect(mockResolveAccess).toHaveBeenCalledWith('api_key:key-1', ['business_rules.view_logs'], { tenantId: validTenantId })
     })
 
     test('should return paginated list of logs', async () => {

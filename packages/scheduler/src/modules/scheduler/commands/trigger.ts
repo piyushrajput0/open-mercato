@@ -33,7 +33,8 @@ import { createLogger } from '@open-mercato/shared/lib/logger'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import type { EntityManager } from '@mikro-orm/core'
 import { ScheduledJob } from '../data/entities.js'
-import { resolveScheduleAccess } from '../lib/scheduleAccess.js'
+import { resolveScheduleAccess, type ScheduleScopeActor } from '../lib/scheduleAccess.js'
+import { resolveScheduleActor } from '../lib/scheduleActor.js'
 import {
   assertSchedulerSafeCommandAuthorized,
   SchedulerCommandAuthorizationError,
@@ -78,7 +79,7 @@ export type TriggerScheduleResult = {
  */
 function refusedTrigger(
   scheduleId: string,
-  outcome: 'not_found' | 'forbidden',
+  outcome: 'not_found' | 'forbidden' | 'failed',
 ): TriggerScheduleResult {
   return {
     scheduleId,
@@ -105,7 +106,15 @@ const triggerScheduleCommand: CommandHandler<ScheduleTriggerInput, TriggerSchedu
 
     // Single source of truth for schedule visibility, shared with update, delete,
     // list and executions. Its `not_found` vs `forbidden` split is deliberate.
-    const access = resolveScheduleAccess(schedule, ctx.auth)
+    let actor: ScheduleScopeActor | null
+    try {
+      actor = await resolveScheduleActor(ctx.container, ctx.auth, schedule, ['scheduler.jobs.trigger'])
+    } catch (error) {
+      logger.error('Schedule access lookup failed', { err: error, scheduleId: input.id })
+      reportTelemetryError(error, { module: 'scheduler', code: 'scheduler.schedule_access_failed' })
+      return refusedTrigger(input.id, 'failed')
+    }
+    const access = resolveScheduleAccess(schedule, actor)
     if (access === 'not_found') return refusedTrigger(input.id, 'not_found')
     if (access === 'forbidden') return refusedTrigger(input.id, 'forbidden')
 

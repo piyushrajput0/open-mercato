@@ -2,6 +2,7 @@ import type { EntityManager } from '@mikro-orm/postgresql'
 import type { AwilixContainer } from 'awilix'
 import type { RbacService } from '@open-mercato/core/modules/auth/services/rbacService'
 import {
+  resolveCallerOrganizationIds,
   resolveFeatureScopedOrganizationIds,
   resolveOrganizationScopeForRequest,
 } from '@open-mercato/core/modules/directory/utils/organizationScope'
@@ -9,6 +10,7 @@ import type { AuthContext } from '@open-mercato/shared/lib/auth/server'
 import { tryResolve } from './tryResolve'
 
 export const FULLTEXT_REINDEX_FEATURES = ['search.reindex']
+export const VECTOR_REINDEX_FEATURES = ['search.embeddings.manage']
 
 export async function resolveReindexOrganizationScope(
   container: AwilixContainer,
@@ -44,6 +46,17 @@ export async function resolveReindexOrganizationScope(
     ? selectedOrganizationId
     : organizationIds?.length === 1 ? organizationIds[0] : null
   return { ok: true as const, organizationIds, organizationId, canRecreateTenantIndex: featureOrganizationIds === null && scope.allowedIds === null }
+}
+
+/** Vector indexing runs for one organization, or for the whole tenant when the caller may reach every organization. */
+export async function resolveVectorReindexOrganization(
+  container: AwilixContainer,
+  auth: NonNullable<AuthContext>,
+): Promise<{ ok: true; organizationId: string | null } | { ok: false }> {
+  const organizationIds = await resolveCallerOrganizationIds({ container, auth, requiredFeatures: VECTOR_REINDEX_FEATURES })
+  if (organizationIds === null) return { ok: true, organizationId: null }
+  if (organizationIds.length !== 1) return { ok: false }
+  return { ok: true, organizationId: organizationIds[0] }
 }
 
 export function canReadReindexProgress(

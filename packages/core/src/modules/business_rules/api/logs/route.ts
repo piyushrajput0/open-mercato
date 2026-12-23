@@ -7,6 +7,7 @@ import { RuleExecutionLog } from '../../data/entities'
 import type { EntityManager } from '@mikro-orm/postgresql'
 import { executionResultSchema } from '../../data/validators'
 import { findAndCountWithDecryption } from '@open-mercato/shared/lib/encryption/find'
+import { resolveCallerOrganizationIds } from '@open-mercato/core/modules/directory/utils/organizationScope'
 import { extractLogEventType, serializeLogRule } from '../../lib/execution-log'
 
 const querySchema = z.looseObject({
@@ -103,10 +104,12 @@ export async function GET(req: Request) {
     tenantId: auth.tenantId,
   }
 
-  // Organization filter is optional for logs (can be null)
-  if (auth.orgId) {
-    filters.organizationId = auth.orgId
-  }
+  const organizationIds = await resolveCallerOrganizationIds({
+    container,
+    auth,
+    requiredFeatures: routeMetadata.GET.requireFeatures,
+  })
+  if (organizationIds) filters.organizationId = { $in: organizationIds }
 
   if (id) filters.id = id.toString()
   if (ruleId) filters.rule = { id: ruleId }

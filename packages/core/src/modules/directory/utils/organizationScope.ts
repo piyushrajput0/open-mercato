@@ -825,6 +825,32 @@ export async function resolveFeatureScopedOrganizationIds({
   })
 }
 
+/**
+ * Organizations a caller may reach on a route that limits rows to the caller's own organization.
+ * A caller without one, such as an API key, gets the organizations its roles allow.
+ * `null` means every organization of the tenant.
+ */
+export async function resolveCallerOrganizationIds({
+  container,
+  auth,
+  requiredFeatures,
+}: {
+  container: Pick<AwilixContainer, 'resolve'>
+  auth: NonNullable<AuthContext>
+  requiredFeatures: readonly string[]
+}): Promise<string[] | null> {
+  if (auth.orgId) return [auth.orgId]
+  if (!auth.tenantId) return isSuperAdminAuth(auth) ? null : []
+  return resolveFeatureScopedOrganizationIds({
+    em: container.resolve<EntityManager>('em'),
+    rbac: container.resolve<RbacService>('rbacService'),
+    subject: auth.sub,
+    tenantId: auth.tenantId,
+    organizationIds: null,
+    requiredFeatures,
+  })
+}
+
 export async function resolveFeatureCheckContext({
   container,
   auth,

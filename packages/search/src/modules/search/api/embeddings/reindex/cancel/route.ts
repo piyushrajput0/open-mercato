@@ -8,6 +8,7 @@ import type { Kysely } from 'kysely'
 import type { ProgressService } from '@open-mercato/core/modules/progress/lib/progressService'
 import { clearReindexLock } from '../../../../lib/reindex-lock'
 import { cancelReindexProgress } from '../../../../lib/reindex-progress'
+import { resolveVectorReindexOrganization, VECTOR_REINDEX_FEATURES } from '../../../../lib/reindex-scope'
 import { tryResolve } from '../../../../lib/tryResolve'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { recordIndexerLog } from '@open-mercato/shared/lib/indexers/status-log'
@@ -25,7 +26,7 @@ async function disposeContainer(container: unknown): Promise<void> {
 }
 
 export const metadata = {
-  POST: { requireAuth: true, requireFeatures: ['search.embeddings.manage'] },
+  POST: { requireAuth: true, requireFeatures: VECTOR_REINDEX_FEATURES },
 }
 
 export async function POST(req: Request) {
@@ -36,6 +37,12 @@ export async function POST(req: Request) {
   }
 
   const container = await createRequestContainer()
+  const target = await resolveVectorReindexOrganization(container, auth)
+  if (!target.ok) {
+    await disposeContainer(container)
+    return NextResponse.json({ error: t('api.errors.forbidden', 'Forbidden') }, { status: 403 })
+  }
+  const { organizationId } = target
   const em = container.resolve('em') as EntityManager
   const progressService = tryResolve<ProgressService>(container, 'progressService')
   const db = (em as unknown as { getKysely: () => Kysely<any> }).getKysely()
@@ -57,8 +64,8 @@ export async function POST(req: Request) {
     }
 
     try {
-      const scope = typeof auth.orgId === 'string'
-        ? { tenantId: auth.tenantId, organizationId: auth.orgId, jobTypes: ['batch-index'] }
+      const scope = organizationId
+        ? { tenantId: auth.tenantId, organizationId, jobTypes: ['batch-index'] }
         : { tenantId: auth.tenantId, jobTypes: ['batch-index'] }
       const result = await queue.removeQueuedJobsByScope(scope)
       jobsRemoved = result.removed
@@ -70,13 +77,13 @@ export async function POST(req: Request) {
     }
   }
 
-  await clearReindexLock(db, auth.tenantId, 'vector', auth.orgId ?? null)
+  await clearReindexLock(db, auth.tenantId, 'vector', organizationId)
   await cancelReindexProgress({
     em,
     progressService,
     type: 'vector',
     tenantId: auth.tenantId,
-    organizationId: auth.orgId ?? null,
+    organizationId,
     userId: auth.sub ?? null,
   })
 
@@ -90,7 +97,7 @@ export async function POST(req: Request) {
         handler: 'api:search.embeddings.reindex.cancel',
         message: `Cancelled vector reindex operation (${jobsRemoved} jobs removed)`,
         tenantId: auth.tenantId,
-        organizationId: auth.orgId ?? null,
+        organizationId,
         details: { jobsRemoved },
       },
     )

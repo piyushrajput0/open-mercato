@@ -5,7 +5,18 @@ import { createAuthMock, createMockContainer, createMockEntityManager } from './
 
 const mockGetAuthFromRequest = createAuthMock()
 const mockEm = createMockEntityManager()
-const mockContainer = createMockContainer(mockEm)
+const mockResolveAccess = jest.fn<(subject: string, features: string[], scope: { tenantId: string }) => Promise<{
+  unrestricted: boolean
+  filterOrganizationIds: (candidates: Array<{ id: string }>) => string[]
+}>>()
+const mockContainer = createMockContainer(mockEm, undefined, { resolveFeatureOrganizationAccess: mockResolveAccess })
+
+function limitRoleTo(organizationIds: string[] | null) {
+  mockResolveAccess.mockResolvedValue({
+    unrestricted: organizationIds === null,
+    filterOrganizationIds: (candidates) => candidates.map(({ id }) => id).filter((id) => organizationIds === null || organizationIds.includes(id)),
+  })
+}
 
 jest.mock('@open-mercato/shared/lib/di/container', () => ({
   createRequestContainer: jest.fn(async () => mockContainer),
@@ -206,10 +217,40 @@ describe('Business Rules API - Individual Log Operations', () => {
         expect.objectContaining({
           id: validLogId,
           tenantId: validTenantId,
-          organizationId: validOrgId,
+          organizationId: { $in: [validOrgId] },
         }),
         expect.anything()
       )
+    })
+
+    test.each([
+      ['covers the log organization', [validOrgId], 200],
+      ['covers another organization', ['623e4567-e89b-12d3-a456-426614174000'], 404],
+      ['covers every organization', null, 200],
+    ])('answers an API key without an organization whose role %s', async (_name, roleOrganizationIds, expectedStatus) => {
+      mockGetAuthFromRequest.mockResolvedValue({ sub: 'api_key:key-1', tenantId: validTenantId, orgId: null, isApiKey: true })
+      limitRoleTo(roleOrganizationIds)
+      mockEm.find.mockResolvedValue([{ id: validOrgId, ancestorIds: [] }, { id: '623e4567-e89b-12d3-a456-426614174000', ancestorIds: [] }])
+      mockEm.findOne.mockImplementation(async (_entity: unknown, where: { organizationId?: { $in: string[] } }) => (
+        !where.organizationId || where.organizationId.$in.includes(validOrgId)
+          ? {
+              id: validLogId,
+              rule: { id: validRuleId, ruleId: 'RULE-001', ruleName: 'Test Rule', ruleType: 'GUARD', entityType: 'WorkOrder' },
+              entityId: validEntityId,
+              entityType: 'WorkOrder',
+              executionResult: 'SUCCESS',
+              executionTimeMs: 1,
+              executedAt: new Date('2026-01-01T10:00:00Z'),
+              tenantId: validTenantId,
+              organizationId: validOrgId,
+            }
+          : null
+      ))
+
+      const request = new Request(`http://localhost:3000/api/business_rules/logs/${validLogId}`)
+      const response = await detailGET(request, { params: { id: validLogId } })
+
+      expect(response.status).toBe(expectedStatus)
     })
 
     test('should return 404 before querying for non-super-admin with null tenantId (#2825)', async () => {
