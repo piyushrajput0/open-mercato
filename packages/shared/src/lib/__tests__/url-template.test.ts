@@ -34,6 +34,17 @@ describe('fillUrlTemplate', () => {
     expect(() => fill(template, values)).toThrow(UnsafeUrlTemplateValueError)
   })
 
+  it.each([
+    ['/api/products/{{id}}', '8d1f/prices'],
+    ['/api/products/{{id}}/prices', 'a\\b'],
+  ])('can refuse a value that starts a new segment of %s once the path is decoded', (template, id) => {
+    const resolve = () => ({ value: id })
+    expect(() => fillUrlTemplate(template, resolve, { refusePathSeparators: true })).toThrow(UnsafeUrlTemplateValueError)
+    expect(() => fillUrlTemplate(template, resolve)).not.toThrow()
+    expect(fillUrlTemplate('/api/products?search={{id}}', resolve, { refusePathSeparators: true }))
+      .toBe(`/api/products?search=${encodeURIComponent(id)}`)
+  })
+
   it('inserts a trusted base address as it is and leaves unknown placeholders in place', () => {
     expect(fill('{{base}}/api/products/{{missing}}', { base: 'https://app.example/shop' }, ['base']))
       .toBe('https://app.example/shop/api/products/{{missing}}')

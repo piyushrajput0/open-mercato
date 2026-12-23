@@ -274,7 +274,7 @@
                 "terms": "standard"
               },
               "storeResponseIn": "context.contract",
-              "endpoint": "{{context.integration.contractServiceUrl}}/api/contracts/generate"
+              "endpoint": "/api/contracts/generate"
             },
             "timeout": "PT30S",
             "async": false,
@@ -336,7 +336,7 @@
                 "signatureId": "{{task.result.signatureId}}"
               },
               "storeResponseIn": "context.contract.verified",
-              "endpoint": "{{context.integration.contractServiceUrl}}/api/contracts/verify"
+              "endpoint": "/api/contracts/verify"
             },
             "timeout": "PT10S",
             "async": false
@@ -408,7 +408,7 @@
                 "paymentTerms": "NET30"
               },
               "storeResponseIn": "context.invoice",
-              "endpoint": "{{context.integration.billingServiceUrl}}/api/invoices"
+              "endpoint": "/api/invoices"
             },
             "timeout": "PT20S",
             "async": false,
@@ -499,7 +499,7 @@
                 "notes": "Invoice #{{context.invoice.number}} sent"
               },
               "storeResponseIn": "context.fulfillment",
-              "endpoint": "{{context.integration.warehouseServiceUrl}}/api/fulfillment/orders"
+              "endpoint": "/api/fulfillment/orders"
             },
             "timeout": "PT15S",
             "async": false,

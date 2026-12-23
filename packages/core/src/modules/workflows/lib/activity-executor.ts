@@ -2619,11 +2619,11 @@ function interpolateCallApiEndpoint(endpoint: string, context: ActivityContext):
         )
       }
       return { value: outcome.value, trusted }
-    })
+    }, { refusePathSeparators: true })
   } catch (error) {
     if (!(error instanceof UnsafeUrlTemplateValueError)) throw error
     throw new CallApiRefusalError(
-      `CALL_API refused the endpoint ${endpoint}: a value inserted into its path is empty, "." or ".."`,
+      `CALL_API refused the endpoint ${endpoint}: a value inserted into its path is empty, ".", ".." or contains a slash`,
     )
   }
 }

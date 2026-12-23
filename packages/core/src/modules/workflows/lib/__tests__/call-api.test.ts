@@ -961,7 +961,7 @@ describe('executeCallApi', () => {
     })
 
     it.each([
-      ['../../auth/users?pageSize=2', '..%2F..%2Fauth%2Fusers%3FpageSize%3D2'],
+      ['SKU 1?pageSize=2#top', 'SKU%201%3FpageSize%3D2%23top'],
       ['c0a8f1de-7a53-4a55-9a4c-3a8f7d9f2b10', 'c0a8f1de-7a53-4a55-9a4c-3a8f7d9f2b10'],
     ])('keeps the inserted value %s inside the fixed route', async (productId, segment) => {
       mockFetch.mockResolvedValue(okJson())
@@ -975,6 +975,9 @@ describe('executeCallApi', () => {
 
     it.each([
       ['/api/catalog/products/{{context.value}}', '..'],
+      ['/api/catalog/products/{{context.value}}', '../../auth/users?pageSize=2'],
+      ['/api/customers/people/{{context.value}}', 'c0a8f1de-7a53-4a55-9a4c-3a8f7d9f2b10/emails'],
+      ['/api/customers/people/{{context.value}}', 'c0a8f1de-7a53-4a55-9a4c-3a8f7d9f2b10\\emails'],
       ['/api/catalog/products/{{context.value}}', '.'],
       ['/api/catalog/products/{{context.value}}/prices', ''],
       ['{{context.value}}', '/api/auth/users'],

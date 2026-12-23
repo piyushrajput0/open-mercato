@@ -1,6 +1,7 @@
 const TOKEN_PATTERN = /\{\{([^}]+)\}\}/g
 const INSERTED_VALUE_MARK = '\u0000'
 const EMPTY_OR_DOT_SEGMENT = /^(?:\.|%2e){0,2}$/i
+const ENCODED_PATH_SEPARATOR = /%2f|%5c/i
 
 export type UrlTemplateValue = {
   value: unknown
@@ -8,9 +9,17 @@ export type UrlTemplateValue = {
   trusted?: boolean
 }
 
+export type FillUrlTemplateOptions = {
+  /**
+   * Refuse a path value that contains a slash or backslash. Set it when the receiver decodes the
+   * path before it picks a route, because an encoded slash then starts a new segment.
+   */
+  refusePathSeparators?: boolean
+}
+
 export class UnsafeUrlTemplateValueError extends Error {
   constructor() {
-    super('[internal] A value inserted into a URL path must not be empty, "." or ".."')
+    super('[internal] A value inserted into a URL path is empty, "." or "..", or contains a refused separator')
     this.name = 'UnsafeUrlTemplateValueError'
   }
 }
@@ -24,6 +33,7 @@ export class UnsafeUrlTemplateValueError extends Error {
 export function fillUrlTemplate(
   template: string,
   resolveToken: (token: string, offset: number) => UrlTemplateValue | undefined,
+  options: FillUrlTemplateOptions = {},
 ): string {
   const marked = template
     .replaceAll(INSERTED_VALUE_MARK, '')
@@ -39,7 +49,10 @@ export function fillUrlTemplate(
     .split(/[\\/]/)
     .some((segment) => (
       segment.includes(INSERTED_VALUE_MARK)
-      && EMPTY_OR_DOT_SEGMENT.test(segment.replaceAll(INSERTED_VALUE_MARK, ''))
+      && (
+        EMPTY_OR_DOT_SEGMENT.test(segment.replaceAll(INSERTED_VALUE_MARK, ''))
+        || (options.refusePathSeparators === true && ENCODED_PATH_SEPARATOR.test(segment))
+      )
     ))
   if (hasUnsafeSegment) throw new UnsafeUrlTemplateValueError()
 
