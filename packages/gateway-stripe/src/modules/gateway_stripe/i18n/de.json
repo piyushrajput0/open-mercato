@@ -24,6 +24,8 @@
   "gateway_stripe.credentials.webhookSecret.helpText": "Das Signaturgeheimnis des Stripe-Endpunkts mit dem Präfix whsec_ verwenden. Der API-Schlüssel ist dafür ungeeignet.",
   "gateway_stripe.credentials.webhookSecret.label": "Webhook-Signaturgeheimnis",
   "gateway_stripe.description": "Accept card payments, Apple Pay, Google Pay, and bank transfers via Stripe.",
+  "gateway_stripe.errors.missingWebhookSecret": "Das Webhook-Signaturgeheimnis fehlt, daher werden Stripe-Webhooks abgelehnt. Fügen Sie es in den Zugangsdaten der Integration hinzu.",
+  "gateway_stripe.errors.requiredCredentials": "Veröffentlichbarer Schlüssel, geheimer Schlüssel und Webhook-Signaturgeheimnis sind erforderlich.",
   "gateway_stripe.feature.configure": "Configure Stripe settings",
   "gateway_stripe.feature.view": "View Stripe configuration",
   "gateway_stripe.payments.description": "Schliesse die Zahlung unten ab, ohne diese Seite zu verlassen.",

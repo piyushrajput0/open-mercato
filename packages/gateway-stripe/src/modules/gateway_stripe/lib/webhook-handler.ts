@@ -1,5 +1,6 @@
 import Stripe from 'stripe'
 import type { VerifyWebhookInput, WebhookEvent } from '@open-mercato/shared/modules/payment_gateways/types'
+import { resolveStripeWebhookSecret } from './credentials'
 
 /**
  * Transactions are stored under the PaymentIntent id (`createSession` returns it as the session
@@ -30,6 +31,11 @@ export function readStripeSessionIdHint(payload: Record<string, unknown> | null)
 }
 
 export async function verifyStripeWebhook(input: VerifyWebhookInput): Promise<WebhookEvent> {
+  const webhookSecret = resolveStripeWebhookSecret(input.credentials)
+  if (!webhookSecret) {
+    throw new Error('[internal] Missing Stripe webhook signing secret')
+  }
+
   const stripe = new Stripe(input.credentials.secretKey as string)
 
   const signature = input.headers['stripe-signature'] as string
@@ -40,7 +46,7 @@ export async function verifyStripeWebhook(input: VerifyWebhookInput): Promise<We
   const event = stripe.webhooks.constructEvent(
     typeof input.rawBody === 'string' ? input.rawBody : input.rawBody.toString('utf-8'),
     signature,
-    input.credentials.webhookSecret as string,
+    webhookSecret,
   )
 
   return {

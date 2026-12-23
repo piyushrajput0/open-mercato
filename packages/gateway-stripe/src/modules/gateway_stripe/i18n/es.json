@@ -24,6 +24,8 @@
   "gateway_stripe.credentials.webhookSecret.helpText": "Usa el secreto de firma del endpoint de Stripe que empieza por whsec_, no la clave de API.",
   "gateway_stripe.credentials.webhookSecret.label": "Secreto de firma del webhook",
   "gateway_stripe.description": "Accept card payments, Apple Pay, Google Pay, and bank transfers via Stripe.",
+  "gateway_stripe.errors.missingWebhookSecret": "Falta el secreto de firma del webhook, por lo que se rechazan los webhooks de Stripe. Añádalo en las credenciales de la integración.",
+  "gateway_stripe.errors.requiredCredentials": "La clave publicable, la clave secreta y el secreto de firma del webhook son obligatorios.",
   "gateway_stripe.feature.configure": "Configure Stripe settings",
   "gateway_stripe.feature.view": "View Stripe configuration",
   "gateway_stripe.payments.description": "Completa el pago sin salir de esta página.",

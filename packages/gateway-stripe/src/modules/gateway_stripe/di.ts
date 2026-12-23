@@ -1,12 +1,17 @@
 import { defineProcessDiRegistrar, registerProcessActivation } from '@open-mercato/shared/lib/di/process-registrar'
 import { asValue } from 'awilix'
 import type { AppContainer } from '@open-mercato/shared/lib/di/container'
+import {
+  integrationCredentialsValidatorKey,
+  type EffectiveCredentialsValidator,
+} from '@open-mercato/core/modules/integrations/lib/credentials-field-validation'
 import { DEFAULT_WEBHOOK_BODY_LIMIT_BYTES, resolveWebhookBodyLimitBytes } from '@open-mercato/shared/lib/webhooks'
 import {
   registerGatewayAdapter,
   registerPaymentGatewayDescriptor,
   registerWebhookHandler,
 } from '@open-mercato/shared/modules/payment_gateways/types'
+import { validateStripeCredentials } from './lib/credentials'
 import { stripeHealthCheck } from './lib/health'
 import { stripeAdapterV20250224Acacia } from './lib/adapters/v2025-02-24.acacia'
 import { stripeAdapterV20241218 } from './lib/adapters/v2024-12-18'
@@ -119,6 +124,7 @@ function registerWithActivation(container: AppContainer, activate: (callback: ()
 
   container.register({
     stripeHealthCheck: asValue(stripeHealthCheck),
+    [integrationCredentialsValidatorKey('gateway_stripe')]: asValue<EffectiveCredentialsValidator>(validateStripeCredentials),
   })
 }
 

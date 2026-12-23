@@ -24,6 +24,8 @@
   "gateway_stripe.credentials.webhookSecret.helpText": "Użyj sekretu podpisu endpointu Stripe zaczynającego się od whsec_, a nie klucza API.",
   "gateway_stripe.credentials.webhookSecret.label": "Sekret podpisu webhooka",
   "gateway_stripe.description": "Akceptuj płatności kartą, Apple Pay, Google Pay i przelewy bankowe przez Stripe.",
+  "gateway_stripe.errors.missingWebhookSecret": "Brakuje sekretu podpisu webhooka, dlatego webhooki Stripe są odrzucane. Dodaj go w danych uwierzytelniających integracji.",
+  "gateway_stripe.errors.requiredCredentials": "Klucz publiczny, klucz tajny i sekret podpisu webhooka są wymagane.",
   "gateway_stripe.feature.configure": "Konfiguracja ustawień Stripe",
   "gateway_stripe.feature.view": "Podgląd konfiguracji Stripe",
   "gateway_stripe.payments.description": "Dokończ płatność poniżej bez opuszczania tej strony.",

@@ -1,4 +1,6 @@
 import Stripe from 'stripe'
+import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
+import { resolveStripeWebhookSecret } from './credentials'
 
 export interface HealthCheckResult {
   status: 'healthy' | 'unhealthy'
@@ -9,6 +11,16 @@ export interface HealthCheckResult {
 
 export const stripeHealthCheck = {
   async check(credentials: Record<string, unknown>): Promise<HealthCheckResult> {
+    if (!resolveStripeWebhookSecret(credentials)) {
+      const { t } = await resolveTranslations()
+      return {
+        status: 'unhealthy',
+        message: t('gateway_stripe.errors.missingWebhookSecret'),
+        details: {},
+        checkedAt: new Date(),
+      }
+    }
+
     try {
       const stripe = new Stripe(credentials.secretKey as string)
       const account = await stripe.accounts.retrieveCurrent()

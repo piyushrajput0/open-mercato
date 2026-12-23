@@ -24,6 +24,8 @@
   "gateway_stripe.credentials.webhookSecret.helpText": "Use the Stripe endpoint signing secret that starts with whsec_, not your API key.",
   "gateway_stripe.credentials.webhookSecret.label": "Webhook Signing Secret",
   "gateway_stripe.description": "Accept card payments, Apple Pay, Google Pay, and bank transfers via Stripe.",
+  "gateway_stripe.errors.missingWebhookSecret": "The webhook signing secret is missing, so Stripe webhooks are refused. Add it in the integration credentials.",
+  "gateway_stripe.errors.requiredCredentials": "Publishable Key, Secret Key and Webhook Signing Secret are required.",
   "gateway_stripe.feature.configure": "Configure Stripe settings",
   "gateway_stripe.feature.view": "View Stripe configuration",
   "gateway_stripe.payments.description": "Complete the payment below without leaving this page.",

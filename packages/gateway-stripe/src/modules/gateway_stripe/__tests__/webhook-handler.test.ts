@@ -1,4 +1,5 @@
-import { readStripeSessionIdHint } from '../lib/webhook-handler'
+import Stripe from 'stripe'
+import { readStripeSessionIdHint, verifyStripeWebhook } from '../lib/webhook-handler'
 
 function stripeEvent(object: Record<string, unknown>): Record<string, unknown> {
   return { id: 'evt_1', object: 'event', type: 'test', data: { object } }
@@ -38,5 +39,40 @@ describe('stripe webhook helper', () => {
 
   it('returns null without a payload', () => {
     expect(readStripeSessionIdHint(null)).toBeNull()
+  })
+})
+
+describe('verifyStripeWebhook signing secret', () => {
+  const rawBody = JSON.stringify({
+    id: 'evt_1',
+    object: 'event',
+    type: 'payment_intent.succeeded',
+    created: 1_700_000_000,
+    data: { object: { id: 'pi_123', object: 'payment_intent' } },
+  })
+
+  function verify(signingSecret: string, credentials: Record<string, unknown>) {
+    const signature = new Stripe('sk_test_unit').webhooks.generateTestHeaderString({ payload: rawBody, secret: signingSecret })
+    return verifyStripeWebhook({
+      rawBody,
+      headers: { 'stripe-signature': signature },
+      credentials: { secretKey: 'sk_test_unit', ...credentials },
+    })
+  }
+
+  it.each([
+    ['empty', { webhookSecret: '' }, ''],
+    ['blank', { webhookSecret: '   ' }, '   '],
+    ['missing', {}, ''],
+  ])('refuses an event signed with the %s secret of the integration', async (_label, credentials, signingSecret) => {
+    await expect(verify(signingSecret, credentials)).rejects.toThrow('Missing Stripe webhook signing secret')
+  })
+
+  it('accepts an event signed with the configured secret and refuses any other key', async () => {
+    await expect(verify('whsec_unit', { webhookSecret: 'whsec_unit' })).resolves.toMatchObject({
+      eventType: 'payment_intent.succeeded',
+      eventId: 'evt_1',
+    })
+    await expect(verify('whsec_other', { webhookSecret: 'whsec_unit' })).rejects.toThrow()
   })
 })
