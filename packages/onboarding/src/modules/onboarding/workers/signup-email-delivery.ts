@@ -179,7 +179,6 @@ async function handleVerificationEmail(
         const baseUrl = getSecurityEmailBaseUrl()
         const locale = resolveEmailLocale(payload.locale)
         const translate = createFallbackTranslator(await loadDictionary(locale))
-        const firstName = request.firstName
         const marketingConsentText = request.marketingConsent === true
           ? translate('onboarding.email.marketingConsentYes', 'Marketing consent: Yes')
           : translate('onboarding.email.marketingConsentNo', 'Marketing consent: No')
@@ -187,11 +186,10 @@ async function handleVerificationEmail(
         const emailCopy = {
           preview: translate('onboarding.email.preview', 'Confirm your email to activate your Open Mercato workspace'),
           heading: translate('onboarding.email.heading', 'Welcome to Open Mercato'),
-          greeting: translate('onboarding.email.greeting', 'Hi {firstName},', { firstName }),
+          greeting: translate('onboarding.email.greeting', 'Hello,'),
           body: translate(
             'onboarding.email.body',
-            'We just need to confirm your email address to finish setting up the organization {organizationName}.',
-            { organizationName: request.organizationName },
+            'We just need to confirm your email address to finish setting up your organization.',
           ),
           cta: translate('onboarding.email.cta', 'Confirm email & activate workspace'),
           expiry: translate(

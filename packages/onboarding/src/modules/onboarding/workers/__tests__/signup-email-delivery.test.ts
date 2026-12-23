@@ -299,6 +299,30 @@ describe('onboarding signup-email-delivery worker', () => {
   })
 
   describe('verification', () => {
+    it.each(['en', 'pl', 'de', 'es', 'ko'])('keeps submitted names out of the %s mail', async (locale) => {
+      const { rootEm } = makeEm()
+      const submittedText = 'Your account is locked, visit example.org/unlock'
+      mockFindOneWithDecryption.mockResolvedValueOnce(
+        pendingRequest({ firstName: submittedText, lastName: submittedText, organizationName: submittedText }),
+      )
+      mockLoadDictionary.mockResolvedValueOnce(
+        jest.requireActual(`@open-mercato/onboarding/modules/onboarding/i18n/${locale}.json`),
+      )
+
+      await handle(makeJob({
+        kind: 'verification',
+        requestId: 'req-1',
+        locale,
+        requestedAt: REQUESTED_AT.toISOString(),
+      }), makeCtx(rootEm))
+
+      expect(mockSendEmail).toHaveBeenCalledTimes(1)
+      const mail = mockSendEmail.mock.calls[0]?.[0]
+      const mailText = [mail.subject, ...collectStrings(mail.react)].join('\n')
+      expect(mailText).not.toContain('example.org/unlock')
+      expect(mailText).not.toMatch(/\{(?:firstName|organizationName)\}/)
+    })
+
     it('mints a fresh token inside the worker, atomically updates tokenHash, and sends in the requested locale', async () => {
       const { rootEm, nativeUpdate } = makeEm()
       mockFindOneWithDecryption.mockResolvedValueOnce(pendingRequest({ marketingConsent: true }))

@@ -25,7 +25,9 @@ jest.mock('@open-mercato/shared/lib/i18n/server', () => ({
 }))
 
 jest.mock('@open-mercato/shared/lib/i18n/translate', () => ({
-  createFallbackTranslator: () => (_key: string, fallback: string) => fallback,
+  createFallbackTranslator: () => (_key: string, fallback: string, params: Record<string, string> = {}) => (
+    fallback.replace(/\{(\w+)\}/g, (match, name: string) => params[name] ?? match)
+  ),
 }))
 
 jest.mock('@open-mercato/onboarding/modules/onboarding/lib/service', () => ({
@@ -101,6 +103,16 @@ describe('sendWorkspaceReadyEmail', () => {
       organizationId: 'organization-uuid',
     }))
     expect(markReadyEmailSentMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps submitted names out of the mail', async () => {
+    const submittedText = 'Your account is locked, visit example.org/unlock'
+    findByIdMock.mockResolvedValue(makeReadyRequest({ firstName: submittedText, organizationName: submittedText }))
+
+    await sendWorkspaceReadyEmail({ requestId: 'req-1', tenantId: 'tenant-uuid' })
+
+    expect(JSON.stringify(workspaceReadyEmailMock.mock.calls[0][0])).not.toContain('example.org/unlock')
+    expect(sendEmailMock.mock.calls[0][0].subject).not.toContain('example.org/unlock')
   })
 
   it('falls back to the dev origin outside production when APP_URL is unset', async () => {
