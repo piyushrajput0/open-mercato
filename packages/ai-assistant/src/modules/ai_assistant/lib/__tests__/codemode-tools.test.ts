@@ -312,6 +312,9 @@ describe('path traversal hardening (issue #2667)', () => {
       '/api/foo/.\n./admin',
       '/api/foo/.\r./admin',
       '/api/foo/\t../admin',
+      '/api/customers/people#/notes',
+      '/api/customers/people#',
+      '#/api/customers/people',
     ])('flags %s as unsafe', (path) => {
       expect(isUnsafeApiRequestPath(path)).toBe(true)
     })
@@ -355,6 +358,37 @@ describe('path traversal hardening (issue #2667)', () => {
       statusCode: 403,
       error: 'Code Mode rejected unsafe API path: GET /api/foo/..',
     })
+  })
+
+  it('denies a fragment path that would be checked against one endpoint and sent to another', async () => {
+    mockedGetApiEndpoints.mockReset()
+    mockedFetchWithTimeout.mockReset()
+    mockedFetchWithTimeout.mockResolvedValue(okResponse())
+    mockedGetApiEndpoints.mockResolvedValue([
+      {
+        id: 'get_notes',
+        operationId: 'get_notes',
+        method: 'GET',
+        path: '/api/customers/{id}/notes',
+        summary: '',
+        description: '',
+        tags: [],
+        requiredFeatures: [],
+        parameters: [],
+        requestBodySchema: null,
+        deprecated: false,
+      },
+    ])
+
+    const apiRequest = createApiRequestFn(createContext(), () => {})
+    const result = await apiRequest({ method: 'GET', path: '/api/customers/people#/notes' })
+
+    expect(result).toMatchObject({
+      success: false,
+      statusCode: 403,
+      error: 'Code Mode rejected unsafe API path: GET /api/customers/people#/notes',
+    })
+    expect(mockedFetchWithTimeout).not.toHaveBeenCalled()
   })
 
   it('never issues the wire request for a traversal path', async () => {

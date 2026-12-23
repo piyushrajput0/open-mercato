@@ -934,7 +934,7 @@ export async function authorizeCodeModeApiRequest(
     }
   }
 
-  const normalizedPath = normalizeApiRequestPath(path)
+  const normalizedPath = resolveWireApiPath(path)
   const endpoint = await findCodeModeApiEndpoint(normalizedMethod, normalizedPath)
 
   if (!endpoint) {
@@ -1030,16 +1030,21 @@ function normalizeApiRequestPath(path: string): string {
   return normalizedPath
 }
 
+function resolveWireApiPath(path: string): string {
+  return normalizeApiRequestPath(new URL(normalizeApiRequestPath(path), 'http://localhost').pathname)
+}
+
 const SINGLE_DOT_SEGMENTS = new Set(['.', '%2e'])
 const DOUBLE_DOT_SEGMENTS = new Set(['..', '.%2e', '%2e.', '%2e%2e'])
 
 /**
  * Rejects request paths that the WHATWG URL parser would rewrite before the
  * actual fetch (`..`/`.` path segments — including their percent-encoded forms
- * — backslashes, and percent-encoded separators). Code Mode authorizes the
- * literal path it was given, but `new URL()` collapses dot segments and
- * normalizes backslashes for http(s) URLs, so without this guard the wire
- * request can resolve to a different endpoint than the one that was authorized.
+ * — backslashes, percent-encoded separators, and `#` fragments). Code Mode
+ * authorizes the literal path it was given, but `new URL()` collapses dot
+ * segments, normalizes backslashes for http(s) URLs, and drops everything after
+ * `#`, so without this guard the wire request can resolve to a different
+ * endpoint than the one that was authorized.
  */
 export function isUnsafeApiRequestPath(path: string): boolean {
   const [rawPath] = String(path ?? '').split('?')
@@ -1055,6 +1060,12 @@ export function isUnsafeApiRequestPath(path: string): boolean {
   // http(s) URLs treat backslashes as path separators, so they can smuggle
   // separators past the segment-based authorizer.
   if (rawPath.includes('\\')) {
+    return true
+  }
+
+  // A fragment is never sent, so the endpoint on the wire is only the part
+  // before `#`, and a query appended after it is lost too.
+  if (rawPath.includes('#')) {
     return true
   }
 
